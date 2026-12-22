@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+diffusers
+opencv-python
+numpy
+pillow
+transformers>=4.41.2
+accelerate
+typing-extensions>=4.12.0

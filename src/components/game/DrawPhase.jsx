@@ -1,0 +1,125 @@
+import { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
+import DoodleCanvas from "./DoodleCanvas";
+import DrawToolbar from "./DrawToolbar";
+import GameStage from "./GameStage";
+import StageBar from "./StageBar";
+import StrokeBoard from "./StrokeBoard";
+import WaitingPanel from "./WaitingPanel";
+
+export default function DrawPhase({ state, assignment, send, code }) {
+  const [strokes, setStrokes] = useState(() => assignment?.draft || []);
+  const [color, setColor] = useState(0);
+  const [size, setSize] = useState(1);
+  const [ar, setAr] = useState(4 / 3);
+  const strokesRef = useRef(strokes);
+  const arRef = useRef(ar);
+  const { user } = useAuth();
+  strokesRef.current = strokes;
+  arRef.current = ar;
+  const done = !!assignment?.done;
+
+  useEffect(() => {
+    if (done) return undefined;
+    const id = setInterval(() => {
+      if (strokesRef.current.length) {
+        send({ type: "draft", strokes: strokesRef.current, ar: arRef.current });
+      }
+    }, 4000);
+    return () => clearInterval(id);
+  }, [done, send]);
+
+  const submit = () => {
+    send({ type: "submit_drawing", strokes, ar, turn: state.turn });
+    if (user && strokes.length) {
+      base44.entities.Doodle.create({
+        prompt: assignment?.prompt || "",
+        strokes,
+        ar,
+        room_code: code,
+        player_name: state.you?.name || "",
+        turn: state.turn,
+      }).catch(() => {});
+    }
+  };
+
+  const board = done ? (
+    <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-ink/10 bg-[#FAFAFF]">
+      <StrokeBoard strokes={assignment.mine} ar={assignment.ar} />
+    </div>
+  ) : (
+    <>
+      <div className="relative min-h-0 flex-1">
+        <DoodleCanvas
+          strokes={strokes}
+          onChange={setStrokes}
+          color={color}
+          size={size}
+          disabled={done}
+          onAspect={setAr}
+        />
+      </div>
+      <DrawToolbar
+        color={color}
+        size={size}
+        onColor={setColor}
+        onSize={setSize}
+        onUndo={() => setStrokes((prev) => prev.slice(0, -1))}
+        onClear={() => setStrokes([])}
+        canUndo={strokes.length > 0}
+      />
+    </>
+  );
+
+  const side = done ? (
+    <>
+      <div className="rounded-2xl border border-ink/10 bg-white px-4 py-3 text-center">
+        <p className="text-[0.6rem] font-bold uppercase tracking-[0.16em] text-ink/40">Doodle sent</p>
+        <p className="mt-1 font-display text-base font-semibold text-ink">
+          Now someone has to guess that.
+        </p>
+      </div>
+      <WaitingPanel seats={state.seats} label="Doodle sent" />
+    </>
+  ) : (
+    <>
+      {assignment?.reference && (
+        <div className="rounded-2xl border border-ink/10 bg-white p-2">
+          <p className="px-1 pb-1.5 text-[0.6rem] font-bold uppercase tracking-[0.16em] text-ink/40">
+            Previous frame
+          </p>
+          <div className="relative h-28 overflow-hidden rounded-xl bg-[#FAFAFF] sm:h-32">
+            <StrokeBoard strokes={assignment.reference} ar={assignment.ar} />
+          </div>
+        </div>
+      )}
+      <p className="hidden text-sm leading-relaxed text-ink/50 lg:block">
+        No letters or numbers — just drawing. A scribble counts.
+        {user ? " This one gets saved to your doodles." : ""}
+      </p>
+      <WaitingPanel seats={state.seats} label="Doodle sent" />
+      <motion.button
+        whileTap={{ scale: 0.97 }}
+        onClick={submit}
+        className="w-full rounded-2xl bg-berry py-3.5 text-sm font-semibold text-white shadow-[0_10px_30px_-14px_#FF488A] transition hover:bg-berry/90"
+      >
+        Done drawing
+      </motion.button>
+    </>
+  );
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <StageBar
+        label={assignment?.stageLabel || "Draw this"}
+        value={assignment?.stageValue || `“${assignment?.prompt || "…"}”`}
+        deadline={assignment?.deadline}
+        seconds={state.settings.drawSeconds}
+        tone="berry"
+      />
+      <GameStage board={board} side={side} />
+    </div>
+  );
+}

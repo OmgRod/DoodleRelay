@@ -1,0 +1,171 @@
+import { useEffect, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft, Lock, User, UserCheck, UserPlus } from "lucide-react";
+import TopNav from "@/components/TopNav";
+import DoodleTile from "@/components/account/DoodleTile";
+import { useAuth } from "@/lib/AuthContext";
+
+export const Route = createFileRoute("/u/$id")({
+  ssr: false,
+  head: () => ({ meta: [{ title: "Player Profile — Doodle Relay" }] }),
+  component: PublicProfilePage,
+});
+
+function PublicProfilePage() {
+  const { id } = Route.useParams();
+  const { user } = useAuth();
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [followBusy, setFollowBusy] = useState(false);
+
+  const toggleFollow = async () => {
+    if (!user || followBusy) return;
+    setFollowBusy(true);
+    try {
+      const token =
+        window.localStorage.getItem("doodlerelay_session_token") || window.localStorage.getItem("token");
+      const res = await fetch("/api/base44/auth/follow", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ targetUserId: id }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setProfile((prev) => (prev ? { ...prev, isFollowing: data.following } : prev));
+      }
+    } finally {
+      setFollowBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    let alive = true;
+    const token =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem("doodlerelay_session_token") || window.localStorage.getItem("token")
+        : null;
+    fetch(`/api/base44/auth/profile-${encodeURIComponent(id)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Profile not found");
+        return data.profile;
+      })
+      .then((p) => {
+        if (alive) {
+          setProfile(p);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (alive) {
+          setError(err.message);
+          setLoading(false);
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  return (
+    <div className="min-h-screen bg-background">
+      <TopNav />
+      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+        {loading && <p className="mt-4 text-sm text-ink/55">Loading profile…</p>}
+        {error && <p className="mt-8 text-sm text-red-600">{error}</p>}
+
+        {!loading && profile && (
+          <div className="mt-6 space-y-6">
+            <div className="rounded-2xl border border-ink/10 bg-white p-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="relative flex h-14 w-14 items-center justify-center rounded-full bg-ink/10 text-ink">
+                    <User className="h-7 w-7" />
+                    <span
+                      title={profile.isOnline ? "Online" : "Offline"}
+                      className={`absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white ${
+                        profile.isOnline ? "bg-emerald-500" : "bg-ink/25"
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h1 className="font-display text-2xl font-bold text-ink">{profile.full_name}</h1>
+                      <span className={`text-xs font-medium ${profile.isOnline ? "text-emerald-600" : "text-ink/45"}`}>
+                        {profile.isOnline ? "Online" : "Offline"}
+                      </span>
+                    </div>
+                    {profile.bio && <p className="mt-1 text-sm text-ink/65">{profile.bio}</p>}
+                  </div>
+                </div>
+
+                {user && user.id !== profile.id && (
+                  <button
+                    type="button"
+                    onClick={toggleFollow}
+                    disabled={followBusy}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
+                      profile.isFollowing
+                        ? "border border-ink/20 bg-white text-ink hover:bg-red-50 hover:text-red-700 hover:border-red-200"
+                        : "bg-ink text-paper hover:bg-ink/90"
+                    }`}
+                  >
+                    {profile.isFollowing ? (
+                      <>
+                        <UserCheck className="h-3.5 w-3.5" /> {profile.isFriend ? "Friends" : "Following"}
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="h-3.5 w-3.5" /> Follow
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+
+              {!profile.isProfilePublic ? (
+                <div className="mt-6 flex items-center gap-2 rounded-xl bg-ink/[0.04] p-4 text-sm text-ink/65">
+                  <Lock className="h-4 w-4" /> This profile is private.
+                </div>
+              ) : (
+                profile.showStats && (
+                  <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <div className="rounded-xl bg-ink/[0.03] p-4">
+                      <div className="text-xs text-ink/50">Games played</div>
+                      <div className="mt-1 text-xl font-bold text-ink">{profile.gamesCount ?? 0}</div>
+                    </div>
+                    <div className="rounded-xl bg-ink/[0.03] p-4">
+                      <div className="text-xs text-ink/50">Rounds</div>
+                      <div className="mt-1 text-xl font-bold text-ink">{profile.roundsCount ?? 0}</div>
+                    </div>
+                  </div>
+                )
+              )}
+            </div>
+
+            {profile.isProfilePublic && profile.showDoodles && (
+              <div>
+                <h2 className="font-display text-lg font-semibold text-ink">Doodles</h2>
+                {!profile.doodles?.length ? (
+                  <p className="mt-2 text-sm text-ink/50">No public doodles yet.</p>
+                ) : (
+                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {profile.doodles.map((doodle) => (
+                      <DoodleTile key={doodle.id} doodle={doodle} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

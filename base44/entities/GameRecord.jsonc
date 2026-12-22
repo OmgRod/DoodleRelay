@@ -1,0 +1,61 @@
+{
+  "name": "GameRecord",
+  "type": "object",
+  "properties": {
+    "room_code": {
+      "type": "string"
+    },
+    "player_name": {
+      "type": "string"
+    },
+    "players": {
+      "type": "number",
+      "description": "How many seats were in the game"
+    },
+    "rounds": {
+      "type": "number",
+      "description": "How many passes the books made"
+    }
+  },
+  "rls": {
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

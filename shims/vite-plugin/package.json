@@ -1,0 +1,6 @@
+{
+  "name": "@base44/vite-plugin",
+  "version": "0.0.0",
+  "main": "index.js",
+  "type": "module"
+}

@@ -1,0 +1,143 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ArrowRight, Pencil, Sparkles, Users, Smartphone, Zap } from "lucide-react";
+import TopNav from "@/components/TopNav";
+import JoinForm from "@/components/home/JoinForm";
+import ChainPreview from "@/components/home/ChainPreview";
+import { newRoomCode } from "@/lib/relay/code";
+
+export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Doodle Relay — the drawing telephone game" },
+      {
+        name: "description",
+        content:
+          "Everyone starts with a prompt, then the drawings get passed around until nobody remembers what it was. A free multiplayer party game for 2–12 players on any device.",
+      },
+    ],
+  }),
+  component: Home,
+});
+
+const STEPS = [
+  {
+    icon: Pencil,
+    title: "Everyone gets a prompt",
+    body: "Type your own or borrow one of ours. Short and silly works best.",
+    tone: "bg-berry/10 text-berry",
+  },
+  {
+    icon: Sparkles,
+    title: "Draw it. Badly.",
+    body: "You get 90 seconds and a wobbly brush. Stick figures are encouraged.",
+    tone: "bg-ocean/10 text-ocean",
+  },
+  {
+    icon: Users,
+    title: "Pass it around",
+    body: "The next player guesses your drawing, then someone draws that guess. Repeat until chaos.",
+    tone: "bg-minty/15 text-minty",
+  },
+];
+
+function Home() {
+  const navigate = useNavigate();
+  const create = () =>
+    navigate({ to: "/room/$code", params: { code: newRoomCode() } });
+
+  return (
+    <div className="min-h-screen bg-background">
+      <TopNav />
+
+      <main>
+        <section className="relative overflow-hidden">
+          <div className="pointer-events-none absolute inset-0 dot-grid opacity-40 [mask-image:radial-gradient(70%_60%_at_50%_0%,black,transparent)]" />
+          <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-6 pb-16 pt-8 lg:grid-cols-2 lg:gap-10 lg:pt-16">
+            <div>
+              <span className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-white px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-ink/55">
+                <span className="h-1.5 w-1.5 rounded-full bg-minty" />
+                Party game · 2–12 players
+              </span>
+              <h1 className="mt-6 font-display text-[2.75rem] font-semibold leading-[1.02] tracking-tight text-ink sm:text-6xl">
+                Telephone, but with{" "}
+                <span className="squiggle">drawings</span>.
+              </h1>
+              <p className="mt-6 max-w-lg text-lg leading-relaxed text-ink/65">
+                Everyone writes a prompt, then the drawings get passed around.
+                By the end nobody knows what the original was — that's the fun
+                part.
+              </p>
+
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+                <button
+                  onClick={create}
+                  className="group inline-flex items-center justify-center gap-2 rounded-full bg-ink px-7 py-4 text-base font-semibold text-paper transition hover:bg-ink/90 active:scale-[0.99]"
+                >
+                  Create a room
+                  <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+                </button>
+                <Link
+                  to="/quick"
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-ink/15 bg-white px-6 py-4 text-base font-semibold text-ink transition hover:border-ink/35 active:scale-[0.99]"
+                >
+                  <Zap className="h-4 w-4 text-berry" />
+                  Quick Join
+                </Link>
+              </div>
+              <div className="mt-3 sm:w-64">
+                <JoinForm />
+              </div>
+
+              <p className="mt-5 flex items-center gap-2 text-sm text-ink/45">
+                <Smartphone className="h-4 w-4" />
+                No sign-up. Phones, tablets and laptops all play together.
+              </p>
+            </div>
+
+            <ChainPreview />
+          </div>
+        </section>
+
+        <section id="how" className="border-t border-ink/10 bg-white/60">
+          <div className="mx-auto max-w-6xl px-6 py-16">
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+              Three rounds is all it takes
+            </h2>
+            <p className="mt-3 max-w-xl text-ink/60">
+              A full game takes about ten minutes. Bring a friend or let the
+              bots fill the empty seats.
+            </p>
+            <div className="mt-10 grid gap-4 sm:grid-cols-3">
+              {STEPS.map((step, i) => (
+                <div
+                  key={step.title}
+                  className="rounded-2xl border border-ink/10 bg-white p-6"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className={`grid h-10 w-10 place-items-center rounded-xl ${step.tone}`}>
+                      <step.icon className="h-5 w-5" />
+                    </span>
+                    <span className="font-display text-sm font-semibold text-ink/25">
+                      0{i + 1}
+                    </span>
+                  </div>
+                  <h3 className="mt-5 font-display text-lg font-semibold text-ink">
+                    {step.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-ink/60">
+                    {step.body}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="mx-auto flex max-w-6xl flex-col gap-2 px-6 py-10 text-sm text-ink/40 sm:flex-row sm:items-center sm:justify-between">
+        <span>Doodle Relay — a drawing telephone party game.</span>
+        <span>Made for friends, families and classrooms.</span>
+      </footer>
+    </div>
+  );
+}

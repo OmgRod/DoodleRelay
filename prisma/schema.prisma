@@ -1,0 +1,237 @@
+// Prisma schema for DoodleRelay local development
+// PostgreSQL provider with native JSONB support
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String?
+  full_name     String?
+  bio           String?
+  isProfilePublic Boolean @default(true)
+  showDoodles   Boolean  @default(true)
+  showStats     Boolean  @default(true)
+  lastSeen      DateTime?
+  role          String   @default("user")
+  permissions   Json     @default("[]")
+  created_date  DateTime @default(now())
+  email_verified DateTime @default(now())
+
+  emails        UserEmail[]
+  oauthAccounts OAuthAccount[]
+  sessions      Session[]
+  passkeys      PasskeyCredential[]
+  totpCredentials TotpCredential[]
+  doodles       Doodle[]
+  gameRecords   GameRecord[]
+  roomSeats     RoomSeat[]
+  following     Follow[] @relation("UserFollowing")
+  followers     Follow[] @relation("UserFollowers")
+  sentInvites   GameInvite[] @relation("InviteSender")
+  receivedInvites GameInvite[] @relation("InviteReceiver")
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  created_at  DateTime @default(now())
+
+  follower    User     @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+model GameInvite {
+  id         String   @id @default(cuid())
+  fromUserId String
+  toUserId   String
+  roomCode   String
+  status     String   @default("pending")
+  created_at DateTime @default(now())
+
+  fromUser   User     @relation("InviteSender", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser     User     @relation("InviteReceiver", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@index([toUserId, created_at])
+}
+
+model ShowcaseDoodle {
+  id            String   @id @default(cuid())
+  prompt        String
+  guess         String
+  strokes       Json
+  ar            Float    @default(1.3333333)
+  created_by_id String?
+  created_date  DateTime @default(now())
+}
+
+model DoodleLike {
+  id         String   @id @default(cuid())
+  doodleId   String
+  userId     String
+  created_at DateTime @default(now())
+
+  @@unique([doodleId, userId])
+  @@index([doodleId])
+}
+
+model UserEmail {
+  id        String   @id @default(cuid())
+  userId    String
+  email     String   @unique
+  isPrimary Boolean  @default(false)
+  verified  Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([email])
+}
+
+model OAuthAccount {
+  id                String   @id @default(cuid())
+  userId            String
+  provider          String   // "google" | "github" | "discord"
+  providerAccountId String
+  email             String?
+  access_token      String?
+  refresh_token     String?
+  expires_at        DateTime?
+  created_at        DateTime @default(now())
+
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([provider, providerAccountId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  userAgent String?
+  ip        String?
+  created_at DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+}
+
+model PasskeyCredential {
+  id            String   @id @default(cuid())
+  userId        String
+  credentialID  String   @unique
+  publicKey     String
+  counter       Int      @default(0)
+  transports    String   // JSON array of transports
+  created_at    DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model TotpCredential {
+  id        String   @id @default(cuid())
+  userId    String
+  secret    String   // encrypted TOTP secret
+  verified  Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model GameRecord {
+  id            String   @id @default(cuid())
+  room_code     String
+  player_name   String
+  players       Int      @default(0)
+  rounds        Int      @default(0)
+  created_date  DateTime @default(now())
+  created_by_id String?
+
+  created_by    User?    @relation(fields: [created_by_id], references: [id], onDelete: SetNull)
+
+  @@index([room_code])
+  @@index([created_date])
+}
+
+model Doodle {
+  id            String   @id @default(cuid())
+  prompt        String
+  strokes       Json     @default("[]")
+  ar            Float    @default(1.3333333333333333)
+  room_code     String?
+  player_name   String?
+  turn          Int?
+  created_date  DateTime @default(now())
+  created_by_id String?
+
+  created_by    User?    @relation(fields: [created_by_id], references: [id], onDelete: SetNull)
+
+  @@index([room_code])
+  @@index([created_date])
+}
+
+model DoodleCache {
+  id         String   @id @default(cuid())
+  prompt_key String   @unique
+  strokes    Json     @default("[]")
+  ar         Float    @default(1.3333333333333333)
+  created_date DateTime @default(now())
+
+  @@index([prompt_key])
+}
+
+model Room {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  state     Json     @default("{}")
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  host_user_id String?
+
+  seats     RoomSeat[]
+
+  @@index([code])
+  @@index([updated_at])
+}
+
+model RoomSeat {
+  id        String   @id @default(cuid())
+  roomId    String
+  userId    String?
+  deviceId  String?   // for anonymous players
+  seatIndex Int
+  name      String
+  isHost    Boolean   @default(false)
+  isBot     Boolean   @default(false)
+  done      Boolean   @default(false)
+  connectedAt DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  room      Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([roomId])
+  @@index([roomId, seatIndex])
+}

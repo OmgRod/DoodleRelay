@@ -1,0 +1,74 @@
+{
+  "name": "Doodle",
+  "type": "object",
+  "properties": {
+    "prompt": {
+      "type": "string",
+      "description": "The prompt this doodle was drawn from"
+    },
+    "strokes": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "Vector strokes, normalised between 0 and 1"
+    },
+    "ar": {
+      "type": "number",
+      "description": "Aspect ratio of the board the doodle was drawn on"
+    },
+    "room_code": {
+      "type": "string"
+    },
+    "player_name": {
+      "type": "string"
+    },
+    "turn": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "strokes"
+  ],
+  "rls": {
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

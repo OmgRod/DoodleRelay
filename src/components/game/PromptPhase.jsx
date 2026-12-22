@@ -1,0 +1,90 @@
+// src/components/game/PromptPhase.jsx
+import { useState } from "react";
+import { Sparkles } from "lucide-react";
+import { motion } from "framer-motion";
+import PromptArt from "./PromptArt";
+import StageBar from "./StageBar";
+import WaitingPanel from "./WaitingPanel";
+import { randomSuggestion } from "@/lib/relay/prompts";
+
+export default function PromptPhase({ state, assignment, send }) {
+  const [text, setText] = useState("");
+  const done = !!assignment?.done;
+
+  const submit = (event) => {
+    event.preventDefault();
+    const clean = text.replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    send({ type: "prompt", text: clean });
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <StageBar
+        label="Step one"
+        value="Write a prompt"
+        deadline={assignment?.deadline}
+        seconds={75}
+        tone="grape"
+      />
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-6">
+        <PromptArt />
+
+        <div className="flex min-h-0 flex-1 flex-col justify-center gap-2 overflow-y-auto">
+          {done ? (
+            <>
+              <motion.div
+                initial={{ scale: 0.94, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: "spring", stiffness: 220, damping: 20 }}
+                className="rounded-2xl border border-ink/10 bg-white px-5 py-6 text-center"
+              >
+                <p className="text-[0.6rem] font-bold uppercase tracking-[0.16em] text-ink/40">
+                  Your prompt
+                </p>
+                <p className="mt-2 font-display text-xl font-semibold leading-tight text-ink sm:text-2xl">
+                  “{assignment.mine}”
+                </p>
+                <p className="mt-2 text-sm text-ink/45">Someone is about to try to draw that.</p>
+              </motion.div>
+              <WaitingPanel seats={state.seats} label="Prompt locked in" />
+            </>
+          ) : (
+            <form onSubmit={submit} className="rounded-2xl border border-ink/10 bg-white p-4 sm:p-6">
+              <p className="text-sm text-ink/55">
+                Give someone something to draw. Short and silly beats clever — it has to survive
+                being drawn badly.
+              </p>
+              <input
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                maxLength={80}
+                placeholder="A penguin on a skateboard"
+                aria-label="Your prompt"
+                className="mt-3 w-full rounded-2xl border border-ink/15 bg-white px-4 py-3.5 font-display text-lg text-ink outline-none focus:border-ink/40"
+              />
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setText(randomSuggestion(text))}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 px-3 py-2 text-xs font-semibold text-ink/70 transition hover:border-ink/40 hover:text-ink"
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> Surprise me
+                </button>
+                <motion.button
+                  type="submit"
+                  whileTap={{ scale: 0.97 }}
+                  disabled={!text.trim()}
+                  className="rounded-full bg-grape px-6 py-3 text-sm font-semibold text-white shadow-[0_10px_30px_-14px_#A35BE0] transition hover:bg-grape/90 disabled:opacity-40"
+                >
+                  Lock it in
+                </motion.button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
