@@ -154,11 +154,9 @@ async function fetchBotDraw(aiBase, prompt, width = 232, height = 216, steps = 4
 
 async function fetchBotGuess(aiBase, book, prevStep, useAI = true) {
   const strokes = prevStep?.strokes || prevStep?.drawing || [];
-  const originalPrompt = extractBookPrompt(book);
   const fallback =
     (prevStep?.text && prevStep.text.trim()) ||
-    originalPrompt ||
-    "Unrecognized drawing";
+    "A mysterious drawing";
   if (!useAI) return fallback;
   try {
     const res = await fetch(`${aiBase}/guess`, {
@@ -169,7 +167,7 @@ async function fetchBotGuess(aiBase, book, prevStep, useAI = true) {
         paths: [],
         width: 232,
         height: 216,
-        hints: originalPrompt ? [originalPrompt] : [],
+        hints: [],
       }),
     });
     if (!res.ok) {
@@ -773,7 +771,7 @@ class LocalRelayRoom extends LocalActor {
       for (const p of seated) {
         if (p.isBot) {
           p.done = true;
-          p.prompt = p.prompt || "A very tall sandwich";
+          p.prompt = p.prompt || "A cat wearing a party hat";
         } else {
           p.done = false;
           p.prompt = "";

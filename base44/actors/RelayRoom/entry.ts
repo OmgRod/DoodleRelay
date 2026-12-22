@@ -548,11 +548,26 @@ const FALLBACKS = [
 function botDrawing(promptText) {
   const g = pen();
   const key = RECIPE_BY_TEXT.get(promptText);
-  if (key && RECIPES[key]) RECIPES[key](g);
-  else {
-    let h = 0;
-    for (let i = 0; i < promptText.length; i++) h = (h * 31 + promptText.charCodeAt(i)) | 0;
-    FALLBACKS[Math.abs(h) % FALLBACKS.length](g);
+  let recipeFn = key && RECIPES[key];
+  if (!recipeFn && promptText) {
+    const lower = promptText.toLowerCase();
+    const recipeKeys = Object.keys(RECIPES);
+    for (const rKey of recipeKeys) {
+      if (lower.includes(rKey)) {
+        recipeFn = RECIPES[rKey];
+        break;
+      }
+    }
+    if (!recipeFn) {
+      let h = 0;
+      for (let i = 0; i < promptText.length; i++) h = (h * 31 + promptText.charCodeAt(i)) | 0;
+      recipeFn = RECIPES[recipeKeys[Math.abs(h) % recipeKeys.length]];
+    }
+  }
+  if (recipeFn) {
+    recipeFn(g);
+  } else {
+    RECIPES.cat(g);
   }
   return g.paths.slice(0, 80);
 }

@@ -57,13 +57,13 @@ services:
       retries: 30
       start_period: 120s
     # For NVIDIA GPU support, uncomment the deploy section below:
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
     restart: unless-stopped
 
   nginx:
