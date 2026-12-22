@@ -20,13 +20,15 @@ from prompt_bank import normalize_prompt, random_suggestion
 
 app = FastAPI()
 
-# Cache paths (matches build_doodle_cache.py)
+# Cache paths (matches build_doodle_cache.py and pack_doodle_cache.py)
 CACHE_DIR = Path(os.getenv("CACHE_DIR", "./doodle_cache"))
 MANIFEST_PATH = CACHE_DIR / "manifest.json"
+BUCKETS_DIR = CACHE_DIR / "buckets"
 ITEMS_DIR = CACHE_DIR / "items"
 
-# Optional in-memory LRU-ish cache for hot JSON items so disk I/O stays minimal.
+# Optional in-memory caches for hot buckets/items so disk I/O stays minimal.
 ITEM_CACHE_SIZE = max(0, int(os.getenv("ITEM_CACHE_SIZE", "256")))
+BUCKET_CACHE_SIZE = max(0, int(os.getenv("BUCKET_CACHE_SIZE", "8")))
 
 MANIFEST_LOCK = threading.Lock()
 ITEM_CACHE_LOCK = threading.Lock()
@@ -79,6 +81,7 @@ def load_cache_manifest() -> dict[str, str]:
 CACHE_MANIFEST: dict[str, str] = load_cache_manifest()
 TOKEN_INDEX: dict[str, list[str]] = build_token_index(CACHE_MANIFEST)
 _ITEM_CACHE: dict[str, list[dict[str, Any]]] = {}
+_BUCKET_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
 
 
 def reload_cache_manifest() -> dict[str, str]:
@@ -88,7 +91,33 @@ def reload_cache_manifest() -> dict[str, str]:
         TOKEN_INDEX = build_token_index(CACHE_MANIFEST)
     with ITEM_CACHE_LOCK:
         _ITEM_CACHE.clear()
+        _BUCKET_CACHE.clear()
     return CACHE_MANIFEST
+
+
+def _load_bucket(bucket_name: str) -> dict[str, dict[str, Any]]:
+    if BUCKET_CACHE_SIZE > 0:
+        with ITEM_CACHE_LOCK:
+            cached = _BUCKET_CACHE.get(bucket_name)
+            if cached is not None:
+                return cached
+
+    bucket_file = BUCKETS_DIR / f"{bucket_name}.json"
+    if not bucket_file.exists():
+        return {}
+    try:
+        data = json.loads(bucket_file.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return {}
+    except Exception:
+        return {}
+
+    if BUCKET_CACHE_SIZE > 0:
+        with ITEM_CACHE_LOCK:
+            if len(_BUCKET_CACHE) >= BUCKET_CACHE_SIZE:
+                _BUCKET_CACHE.pop(next(iter(_BUCKET_CACHE)))
+            _BUCKET_CACHE[bucket_name] = data
+    return data
 
 
 def _read_item_paths(item_id: str) -> list[dict[str, Any]] | None:
@@ -117,13 +146,25 @@ def _read_item_paths(item_id: str) -> list[dict[str, Any]] | None:
     return paths
 
 
+def _lookup_by_key_and_target(key: str, target: str) -> list[dict[str, Any]] | None:
+    # Packed bucketed manifest stores the bucket name (e.g. "cat" or "_other").
+    bucket_data = _load_bucket(target)
+    if bucket_data:
+        record = bucket_data.get(key)
+        if isinstance(record, dict) and isinstance(record.get("paths"), list):
+            return record["paths"]
+
+    # Legacy per-file manifest stores the item ID under doodle_cache/items/<id>.json.
+    return _read_item_paths(target)
+
+
 def lookup_cached_paths(prompt: str) -> list[dict[str, Any]] | None:
     key = normalize_prompt(prompt)
     with MANIFEST_LOCK:
-        item_id = CACHE_MANIFEST.get(key)
-    if not item_id:
+        target = CACHE_MANIFEST.get(key)
+    if not target:
         return None
-    return _read_item_paths(item_id)
+    return _lookup_by_key_and_target(key, target)
 
 
 def lookup_similar_cached_paths(prompt: str) -> tuple[list[dict[str, Any]] | None, str | None]:
@@ -142,11 +183,11 @@ def lookup_similar_cached_paths(prompt: str) -> tuple[list[dict[str, Any]] | Non
         best_score = max(scores.values())
         best_keys = [k for k, s in scores.items() if s == best_score]
         chosen_key = random.choice(best_keys)
-        item_id = CACHE_MANIFEST.get(chosen_key)
+        target = CACHE_MANIFEST.get(chosen_key)
 
-    if not item_id:
+    if not target:
         return None, None
-    paths = _read_item_paths(item_id)
+    paths = _lookup_by_key_and_target(chosen_key, target)
     if paths is None:
         return None, None
     return paths, chosen_key
@@ -165,10 +206,10 @@ def lookup_random_cached_paths(exclude_prompt: str | None = None) -> tuple[list[
 
     for key in candidates[:16]:
         with MANIFEST_LOCK:
-            item_id = CACHE_MANIFEST.get(key)
-        if not item_id:
+            target = CACHE_MANIFEST.get(key)
+        if not target:
             continue
-        paths = _read_item_paths(item_id)
+        paths = _lookup_by_key_and_target(key, target)
         if paths:
             return paths, key
     return None, None
@@ -300,12 +341,17 @@ def health():
 
 @app.get("/cache/stats")
 def cache_stats():
+    with ITEM_CACHE_LOCK:
+        mem_items = len(_ITEM_CACHE)
+        mem_buckets = len(_BUCKET_CACHE)
     return {
         "cache_dir": str(CACHE_DIR),
         "manifest_exists": MANIFEST_PATH.exists(),
+        "buckets_dir_exists": BUCKETS_DIR.exists(),
         "entries": len(CACHE_MANIFEST),
         "indexed_tokens": len(TOKEN_INDEX),
-        "memory_cached_items": len(_ITEM_CACHE),
+        "memory_cached_items": mem_items,
+        "memory_cached_buckets": mem_buckets,
     }
 
 

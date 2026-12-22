@@ -1,9 +1,7 @@
 fastapi
 uvicorn
-diffusers
-opencv-python
+pydantic
+opencv-python-headless
 numpy
 pillow
-transformers>=4.41.2
-accelerate
 typing-extensions>=4.12.0

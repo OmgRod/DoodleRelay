@@ -49,7 +49,7 @@ export default function DrawPhase({ state, assignment, send, code }) {
 
   const board = done ? (
     <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-ink/10 bg-[#FAFAFF]">
-      <StrokeBoard strokes={assignment.mine} ar={assignment.ar} />
+      <StrokeBoard strokes={assignment?.mine || strokes} ar={assignment?.ar || ar} />
     </div>
   ) : (
     <>

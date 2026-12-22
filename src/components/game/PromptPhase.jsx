@@ -46,7 +46,7 @@ export default function PromptPhase({ state, assignment, send }) {
                   Your prompt
                 </p>
                 <p className="mt-2 font-display text-xl font-semibold leading-tight text-ink sm:text-2xl">
-                  “{assignment.mine}”
+                  “{assignment?.mine || text}”
                 </p>
                 <p className="mt-2 text-sm text-ink/45">Someone is about to try to draw that.</p>
               </motion.div>

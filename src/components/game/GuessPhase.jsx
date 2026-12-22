@@ -28,7 +28,7 @@ export default function GuessPhase({ state, assignment, send }) {
     <>
       <div className="rounded-2xl border border-ink/10 bg-white px-4 py-3 text-center">
         <p className="text-[0.6rem] font-bold uppercase tracking-[0.16em] text-ink/40">Your guess</p>
-        <p className="mt-1 font-display text-lg font-semibold text-ink">“{assignment.mine}”</p>
+        <p className="mt-1 font-display text-lg font-semibold text-ink">“{assignment?.mine || text}”</p>
       </div>
       <WaitingPanel seats={state.seats} label="Guess sent" />
     </>
