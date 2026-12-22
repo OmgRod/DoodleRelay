@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Lock, Palette, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, Flag, Lock, Palette, ShieldCheck, Users } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { can, OWNER_EMAIL } from "@/lib/permissions";
 
@@ -86,6 +86,21 @@ function AdminPortalPage() {
             </h2>
             <p className="mt-1 text-sm text-ink/55">
               Draw custom doodles live with a prompt &amp; guess to feature on the home screen.
+            </p>
+          </Link>
+
+          <Link
+            to="/admin/reports"
+            className="group rounded-2xl border border-ink/10 bg-white p-6 transition hover:border-ink/30"
+          >
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-sunny/20 text-ink">
+              <Flag className="h-5 w-5" />
+            </span>
+            <h2 className="mt-4 font-display text-lg font-semibold text-ink group-hover:underline">
+              Moderation &amp; Reports
+            </h2>
+            <p className="mt-1 text-sm text-ink/55">
+              Review user reports, take down doodles, and ban accounts.
             </p>
           </Link>
         </div>

@@ -51,8 +51,19 @@ export default function ChainPreview() {
     if (!total) return undefined;
     setPointLimit(0);
     const step = Math.max(1, Math.ceil(total / 120));
+    let pauseTicks = 0;
     const id = setInterval(() => {
-      setPointLimit((c) => (c >= total ? 0 : c + step));
+      setPointLimit((c) => {
+        if (c >= total) {
+          if (pauseTicks < 66) {
+            pauseTicks += 1;
+            return total;
+          }
+          pauseTicks = 0;
+          return 0;
+        }
+        return c + step;
+      });
     }, 30);
     return () => clearInterval(id);
   }, [showcase]);
@@ -88,7 +99,7 @@ export default function ChainPreview() {
             )}
           </div>
           <div
-            className="mt-2 aspect-[4/3] w-full overflow-hidden rounded-xl border border-ink/10"
+            className="relative mt-2 aspect-[4/3] w-full overflow-hidden rounded-xl border border-ink/10"
             style={{ backgroundColor: "#ffffff" }}
           >
             {showcase?.strokes?.length ? (

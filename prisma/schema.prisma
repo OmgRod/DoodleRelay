@@ -88,6 +88,18 @@ model DoodleLike {
   @@index([doodleId])
 }
 
+model Report {
+  id         String   @id @default(cuid())
+  targetType String   // "doodle" | "user"
+  targetId   String
+  reason     String
+  reporterId String?
+  status     String   @default("open") // "open" | "resolved" | "dismissed"
+  created_at DateTime @default(now())
+
+  @@index([status, created_at])
+}
+
 model UserEmail {
   id        String   @id @default(cuid())
   userId    String

@@ -195,7 +195,7 @@ function makeBrowserEntity(entityName) {
       return entityRequest(entityName, "GET", `?${qs.toString()}`);
     },
     async get(id) {
-      return entityRequest(entityName, "GET", `/${encodeURIComponent(id)}`);
+      return entityRequest(entityName, "GET", `?id=${encodeURIComponent(id)}`);
     },
     async create(data) {
       return entityRequest(entityName, "POST", "", data);

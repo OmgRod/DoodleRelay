@@ -127,7 +127,7 @@ class LocalMatchmaker extends LocalActor {
                 }
               }
             } catch { /* fallback to default stroke */ }
-            book.pages.push({ kind: "draw", seat: s.seat, author: s.name, strokes, ar: 4 / 3 });
+            book.pages.push({ kind: "draw", seat: s.seat, author: s.name, drawing: strokes, strokes, ar: 4 / 3 });
           } else {
             let guessText = "A mysterious doodle";
             try {
@@ -470,7 +470,7 @@ class LocalRelayRoom extends LocalActor {
                 }
               }
             } catch { /* fallback to default stroke */ }
-            book.pages.push({ kind: "draw", seat: s.seat, author: s.name, strokes, ar: 4 / 3 });
+            book.pages.push({ kind: "draw", seat: s.seat, author: s.name, drawing: strokes, strokes, ar: 4 / 3 });
           } else {
             let guessText = "A mysterious doodle";
             try {
@@ -638,6 +638,7 @@ class LocalRelayRoom extends LocalActor {
           kind: "draw",
           seat,
           author: this.state.players[conn.id]?.name || "Player",
+          drawing: msg.strokes || [],
           strokes: msg.strokes || [],
           ar: msg.ar || 4 / 3,
         });
@@ -653,6 +654,7 @@ class LocalRelayRoom extends LocalActor {
           kind: "draw",
           seat: msg.seat,
           author: botSeat?.name || "Bot",
+          drawing: msg.strokes || [],
           strokes: msg.strokes || [],
           ar: msg.ar || 4 / 3,
         });
@@ -678,7 +680,21 @@ class LocalRelayRoom extends LocalActor {
     } else if (msg.type === "reveal") {
       this.state.revealIndex = Number(msg.index) || 0;
     } else if (msg.type === "next_reveal") {
-      this.state.revealIndex = (this.state.revealIndex || 0) + 1;
+      const nextIdx = (this.state.revealIndex || 0) + 1;
+      if (nextIdx >= (this.state.books || []).length) {
+        this.state.phase = "lobby";
+        this.state.status = "open";
+        this.state.started = false;
+        this.state.turn = 0;
+        this.state.books = [];
+        this.state.revealIndex = 0;
+        for (const p of Object.values(this.state.players || {})) {
+          p.done = false;
+          p.prompt = "";
+        }
+      } else {
+        this.state.revealIndex = nextIdx;
+      }
     } else if (msg.type === "chat" || msg.type === "guess") {
       this.state.messages.push({ ...msg, connId: conn.id, ts: Date.now() });
     }

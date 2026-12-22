@@ -93,22 +93,39 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           });
         }
 
+        if (path === "admin-reports") {
+          if (!user || user.role !== "admin") return errorResponse("Forbidden", 403);
+          const db = await getPrisma();
+          const reports = await db.Report.findMany({
+            orderBy: { created_at: "desc" },
+            take: 100,
+          });
+          return json({ reports });
+        }
+
         if (path.startsWith("explore-doodles")) {
           const url = new URL(request.url);
           const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+          const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10) || 0);
+          const limit = Math.min(30, Math.max(1, parseInt(url.searchParams.get("limit") || "30", 10) || 30));
           const db = await getPrisma();
           const raw = await db.Doodle.findMany({
             orderBy: { created_date: "desc" },
-            take: 60,
+            skip: q ? 0 : offset,
+            take: q ? 120 : limit + 1,
           });
           const filtered = q
-            ? raw.filter(
-                (d) =>
-                  (d.prompt || "").toLowerCase().includes(q) ||
-                  (d.player_name || "").toLowerCase().includes(q),
-              )
+            ? raw
+                .filter(
+                  (d) =>
+                    (d.prompt || "").toLowerCase().includes(q) ||
+                    (d.player_name || "").toLowerCase().includes(q),
+                )
+                .slice(offset, offset + limit + 1)
             : raw;
-          const ids = filtered.map((d) => d.id);
+          const hasMore = filtered.length > limit;
+          const pageItems = filtered.slice(0, limit);
+          const ids = pageItems.map((d) => d.id);
           const likes = ids.length
             ? await db.DoodleLike.findMany({ where: { doodleId: { in: ids } } })
             : [];
@@ -119,7 +136,8 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
             if (user && l.userId === user.id) likedSet.add(l.doodleId);
           }
           return json({
-            doodles: filtered.map((d) => ({
+            hasMore,
+            doodles: pageItems.map((d) => ({
               ...d,
               strokes:
                 typeof d.strokes === "string"
@@ -620,6 +638,46 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           }
           await db.OAuthAccount.deleteMany({ where: { userId: user.id, provider } });
           return json({ ok: true });
+        }
+
+        // ── Submit a report ──
+        if (path === "report") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const targetType = String(body.targetType || "");
+          const targetId = String(body.targetId || "");
+          const reason = String(body.reason || "").trim().slice(0, 300);
+          if (!["doodle", "user"].includes(targetType) || !targetId || !reason) {
+            return errorResponse("Invalid report");
+          }
+          const report = await db.Report.create({
+            data: { targetType, targetId, reason, reporterId: user.id },
+          });
+          return json({ ok: true, report });
+        }
+
+        // ── Admin moderation actions ──
+        if (path === "admin-action") {
+          const user = await getSessionUser(request);
+          if (!user || user.role !== "admin") return errorResponse("Forbidden", 403);
+          const { action, targetId, reportId } = body;
+          if (action === "delete_doodle" && targetId) {
+            await db.Doodle.deleteMany({ where: { id: targetId } });
+            await db.ShowcaseDoodle.deleteMany({ where: { id: targetId } });
+            await db.Report.updateMany({ where: { targetId }, data: { status: "resolved" } });
+            return json({ ok: true });
+          }
+          if (action === "ban_user" && targetId) {
+            await db.Session.deleteMany({ where: { userId: targetId } });
+            await db.User.update({ where: { id: targetId }, data: { role: "banned" } }).catch(() => {});
+            await db.Report.updateMany({ where: { targetId }, data: { status: "resolved" } });
+            return json({ ok: true });
+          }
+          if (action === "dismiss_report" && reportId) {
+            await db.Report.update({ where: { id: reportId }, data: { status: "dismissed" } });
+            return json({ ok: true });
+          }
+          return errorResponse("Invalid action");
         }
 
         // ── Like / Unlike doodle ──

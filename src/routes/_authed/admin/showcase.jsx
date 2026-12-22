@@ -193,7 +193,7 @@ function AdminShowcasePage() {
         <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => (
             <div key={item.id} className="rounded-2xl border border-ink/10 bg-white p-3">
-              <div className="aspect-[4/3] overflow-hidden rounded-xl border border-ink/10 bg-[#FAFAFF]">
+              <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-ink/10 bg-[#FAFAFF]">
                 <StrokeBoard strokes={item.strokes || []} ar={item.ar || 4 / 3} />
               </div>
               <div className="mt-2.5 flex items-start justify-between gap-2">
@@ -218,7 +218,7 @@ function AdminShowcasePage() {
           {userDoodles.map((d) => (
             <div key={d.id} className="rounded-2xl border border-ink/10 bg-white p-3">
               <div
-                className="aspect-[4/3] overflow-hidden rounded-xl border border-ink/10"
+                className="relative aspect-[4/3] overflow-hidden rounded-xl border border-ink/10"
                 style={{ backgroundColor: "#ffffff" }}
               >
                 <StrokeBoard strokes={d.strokes || []} ar={d.ar || 4 / 3} />

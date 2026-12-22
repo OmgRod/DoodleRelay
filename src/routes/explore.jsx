@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Heart, Search } from "lucide-react";
+import { Heart, Search } from "lucide-react";
 import TopNav from "@/components/TopNav";
 import { useAuth } from "@/lib/AuthContext";
 import StrokeBoard from "@/components/game/StrokeBoard";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const PAGE_SIZE = 30;
 
 export const Route = createFileRoute("/explore")({
   ssr: false,
@@ -12,32 +15,93 @@ export const Route = createFileRoute("/explore")({
   component: ExplorePage,
 });
 
+function DoodleSkeletonGrid() {
+  return (
+    <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} className="rounded-2xl border border-ink/10 bg-white p-3">
+          <Skeleton className="aspect-[4/3] w-full rounded-xl" />
+          <div className="mt-2.5 flex items-center justify-between gap-2">
+            <div className="space-y-1.5 flex-1">
+              <Skeleton className="h-3.5 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+            <Skeleton className="h-6 w-12 rounded-full" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ExplorePage() {
   const { user } = useAuth();
   const [query, setQuery] = useState("");
   const [doodles, setDoodles] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const sentinelRef = useRef(null);
+  const lastLoadRef = useRef(0);
+  const rapidCountRef = useRef(0);
 
-  const loadDoodles = (q = "") => {
-    setLoading(true);
+  const fetchBatch = useCallback(async (q, offset, append) => {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+
     const token =
       typeof window !== "undefined"
         ? window.localStorage.getItem("doodlerelay_session_token") || window.localStorage.getItem("token")
         : null;
-    fetch(`/api/base44/auth/explore-doodles?q=${encodeURIComponent(q)}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        setDoodles(data.doodles || []);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  };
+
+    try {
+      const res = await fetch(
+        `/api/base44/auth/explore-doodles?q=${encodeURIComponent(q)}&offset=${offset}&limit=${PAGE_SIZE}`,
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+      );
+      const data = await res.json();
+      setDoodles((prev) => (append ? [...prev, ...(data.doodles || [])] : data.doodles || []));
+      setHasMore(!!data.hasMore);
+    } catch {
+      /* ignore */
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, []);
 
   useEffect(() => {
-    loadDoodles("");
-  }, []);
+    rapidCountRef.current = 0;
+    fetchBatch("", 0, false);
+  }, [fetchBatch]);
+
+  useEffect(() => {
+    if (!hasMore || loading || loadingMore) return undefined;
+    const el = sentinelRef.current;
+    if (!el) return undefined;
+
+    let timerId;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return;
+        const now = Date.now();
+        const elapsed = now - lastLoadRef.current;
+        rapidCountRef.current = elapsed < 2500 ? rapidCountRef.current + 1 : 0;
+        lastLoadRef.current = now;
+        const delay = Math.min(1500, rapidCountRef.current * 400);
+        timerId = setTimeout(() => {
+          fetchBatch(query, doodles.length, true);
+        }, delay);
+      },
+      { rootMargin: "200px" },
+    );
+
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [hasMore, loading, loadingMore, query, doodles.length, fetchBatch]);
 
   const toggleLike = async (doodleId) => {
     if (!user) return;
@@ -71,7 +135,8 @@ function ExplorePage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              loadDoodles(query);
+              rapidCountRef.current = 0;
+              fetchBatch(query, 0, false);
             }}
             className="relative w-full sm:w-72"
           >
@@ -80,7 +145,8 @@ function ExplorePage() {
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
-                loadDoodles(e.target.value);
+                rapidCountRef.current = 0;
+                fetchBatch(e.target.value, 0, false);
               }}
               placeholder="Search prompts or players…"
               className="pl-9"
@@ -89,51 +155,64 @@ function ExplorePage() {
         </div>
 
         {loading ? (
-          <p className="mt-8 text-sm text-ink/55">Loading doodles…</p>
+          <DoodleSkeletonGrid />
         ) : doodles.length === 0 ? (
           <p className="mt-8 text-sm text-ink/55">No doodles found.</p>
         ) : (
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {doodles.map((d) => (
-              <div key={d.id} className="rounded-2xl border border-ink/10 bg-white p-3">
-                <Link to="/doodle/$id" params={{ id: d.id }} className="block">
-                  <div
-                    className="aspect-[4/3] overflow-hidden rounded-xl border border-ink/10"
-                    style={{ backgroundColor: "#ffffff" }}
-                  >
-                    <StrokeBoard strokes={d.strokes || []} ar={d.ar || 4 / 3} />
-                  </div>
-                </Link>
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <Link to="/doodle/$id" params={{ id: d.id }} className="block truncate text-xs font-semibold text-ink hover:underline">
-                      “{d.prompt}”
-                    </Link>
-                    {d.created_by_id ? (
-                      <Link to="/u/$id" params={{ id: d.created_by_id }} className="block truncate text-xs text-ink/55 hover:underline">
-                        by {d.player_name || "Player"}
+          <>
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {doodles.map((d) => (
+                <div key={d.id} className="rounded-2xl border border-ink/10 bg-white p-3">
+                  <Link to="/doodle/$id" params={{ id: d.id }} className="block">
+                    <div
+                      className="relative aspect-[4/3] overflow-hidden rounded-xl border border-ink/10"
+                      style={{ backgroundColor: "#ffffff" }}
+                    >
+                      <StrokeBoard strokes={d.strokes || []} ar={d.ar || 4 / 3} />
+                    </div>
+                  </Link>
+                  <div className="mt-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <Link
+                        to="/doodle/$id"
+                        params={{ id: d.id }}
+                        className="block truncate text-xs font-semibold text-ink hover:underline"
+                      >
+                        “{d.prompt}”
                       </Link>
-                    ) : (
-                      <p className="truncate text-xs text-ink/55">by {d.player_name || "Player"}</p>
-                    )}
+                      {d.created_by_id ? (
+                        <Link
+                          to="/u/$id"
+                          params={{ id: d.created_by_id }}
+                          className="block truncate text-xs text-ink/55 hover:underline"
+                        >
+                          by {d.player_name || "Player"}
+                        </Link>
+                      ) : (
+                        <p className="truncate text-xs text-ink/55">by {d.player_name || "Player"}</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleLike(d.id)}
+                      disabled={!user}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                        d.liked
+                          ? "border-berry/30 bg-berry/10 text-berry"
+                          : "border-ink/15 text-ink/60 hover:border-ink/35 hover:text-ink"
+                      }`}
+                    >
+                      <Heart className={`h-3 w-3 ${d.liked ? "fill-current" : ""}`} />
+                      {d.likeCount || 0}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleLike(d.id)}
-                    disabled={!user}
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
-                      d.liked
-                        ? "border-berry/30 bg-berry/10 text-berry"
-                        : "border-ink/15 text-ink/60 hover:border-ink/35 hover:text-ink"
-                    }`}
-                  >
-                    <Heart className={`h-3 w-3 ${d.liked ? "fill-current" : ""}`} />
-                    {d.likeCount || 0}
-                  </button>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+
+            {loadingMore && <DoodleSkeletonGrid />}
+            {hasMore && <div ref={sentinelRef} className="h-8" />}
+          </>
         )}
       </div>
     </div>

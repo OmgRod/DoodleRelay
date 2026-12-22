@@ -61,9 +61,17 @@ function DoodleReplayPage() {
 
   useEffect(() => {
     if (!playing || !total) return undefined;
+    let pauseTicks = 0;
     const id = setInterval(() => {
       setPointLimit((c) => {
-        if (c >= total) return 0;
+        if (c >= total) {
+          if (pauseTicks < 80) {
+            pauseTicks += 1;
+            return total;
+          }
+          pauseTicks = 0;
+          return 0;
+        }
         return Math.min(total, c + Math.max(1, Math.round(speed * 2)));
       });
     }, 25);
@@ -91,10 +99,18 @@ function DoodleReplayPage() {
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-ink/45">Round 1 · The Prompt</p>
             <h1 className="mt-1 font-display text-2xl font-bold text-ink">“{doodle.prompt}”</h1>
+            {doodle.created_by_id && (
+              <p className="mt-1 text-xs text-ink/55">
+                Drawn by{" "}
+                <Link to="/u/$id" params={{ id: doodle.created_by_id }} className="font-semibold text-ocean hover:underline">
+                  {doodle.player_name || "Player"}
+                </Link>
+              </p>
+            )}
           </div>
 
           <div
-            className="aspect-[4/3] w-full overflow-hidden rounded-2xl border border-ink/10"
+            className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-ink/10"
             style={{ backgroundColor: "#ffffff" }}
           >
             <StrokeBoard

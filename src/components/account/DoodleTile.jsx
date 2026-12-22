@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 import StrokeBoard from "@/components/game/StrokeBoard";
 import { downloadDoodle } from "@/lib/relay/exportDoodle";
@@ -10,9 +11,11 @@ function dateLabel(value) {
 export default function DoodleTile({ doodle }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-ink/10 bg-white">
-      <div className="relative aspect-[4/3] bg-[#FAFAFF]">
-        <StrokeBoard strokes={doodle.strokes} ar={doodle.ar} />
-      </div>
+      <Link to="/doodle/$id" params={{ id: doodle.id }} className="block">
+        <div className="relative aspect-[4/3] bg-[#FAFAFF]">
+          <StrokeBoard strokes={doodle.strokes} ar={doodle.ar} />
+        </div>
+      </Link>
       <div className="flex items-start justify-between gap-2 p-2.5">
         <div className="min-w-0">
           <p className="truncate font-display text-sm font-semibold text-ink">
