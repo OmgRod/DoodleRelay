@@ -35,7 +35,7 @@ services:
       postgres:
         condition: service_healthy
       ai-server:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
 
   ai-server:
@@ -51,10 +51,10 @@ services:
     volumes:
       - hf_cache:/root/.cache/huggingface
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:7865/health', timeout=3)\""]
-      interval: 15s
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:7865/health', timeout=5)\""]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 30
       start_period: 120s
     # For NVIDIA GPU support, uncomment the deploy section below:
     deploy:

@@ -5,10 +5,11 @@
  * No dependency on Base44 hosted infrastructure, SSL certificates, or remote auth/actor servers.
  */
 
-import { createServerActors } from "./actors.js";
-import { createBrowserActors } from "./actors.js";
+import { createServerActors, createBrowserActors } from "./actors.js";
 
-const DATABASE_URL = process.env.DATABASE_URL || "postgresql://doodlerelay:doodlerelay_password@postgres:5432/doodlerelay?schema=public";
+const DATABASE_URL =
+  process.env.DATABASE_URL ||
+  "postgresql://doodlerelay:doodlerelay_password@postgres:5432/doodlerelay?schema=public";
 
 let prismaPromise;
 async function getPrisma() {
@@ -26,13 +27,16 @@ async function getPrisma() {
 
 const AI_BASE_URL = process.env.AI_BASE_URL || "http://127.0.0.1:7865";
 
-async function invokeLLM({ prompt, response_json_schema }) {
+async function invokeLLM({ prompt }) {
   const res = await fetch(`${AI_BASE_URL}/draw`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, width: 232, height: 216, steps: 2 }),
+    body: JSON.stringify({ prompt, width: 232, height: 216, steps: 4 }),
   });
-  if (!res.ok) throw new Error(`AI server error: ${res.status}`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`AI server error: ${res.status} ${body}`);
+  }
   const data = await res.json();
   const paths = Array.isArray(data.paths) ? data.paths : [];
   const strokes = paths.map((path) => ({
@@ -369,7 +373,6 @@ export function createClient({ token } = {}) {
 export function createClientFromRequest(request) {
   const authHeader = request.headers.get("authorization") || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
-  // Also check cookie for session token
   let cookieToken = null;
   const cookieHeader = request.headers.get("cookie") || "";
   const sessionMatch = cookieHeader.match(/doodlerelay_session_token=([^;]+)/);

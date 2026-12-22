@@ -30,6 +30,91 @@ function normalizeRoomCode(roomCode) {
   return "DEFAULT";
 }
 
+function extractBookPrompt(book) {
+  const pages = Array.isArray(book?.pages) ? book.pages : [];
+  const promptPage = pages.find(
+    (pg) => pg?.kind === "prompt" && typeof pg.text === "string" && pg.text.trim()
+  );
+  return promptPage ? promptPage.text.trim() : "";
+}
+
+function getBookIndexForSeat(seat, turn, seatCount) {
+  const n = Math.max(1, seatCount);
+  return (seat + (turn || 0)) % n;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchBotDraw(aiBase, prompt, width = 232, height = 216, steps = 4, retries = 5) {
+  const fallback = [{ c: 0, s: 1, p: [0.2, 0.5, 0.5, 0.3, 0.8, 0.5] }];
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(`${aiBase}/draw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, width, height, steps }),
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        console.warn(`[ai] POST /draw failed (${res.status}): ${body}`);
+        return fallback;
+      }
+      const data = await res.json();
+      if (Array.isArray(data.paths) && data.paths.length) {
+        return data.paths.map((path) => ({
+          c: path.color ?? 0,
+          s: path.radius === 3 ? 2 : 1,
+          p: (path.points || []).flatMap((pt) => [pt[0] / width, pt[1] / height]),
+        }));
+      }
+      return fallback;
+    } catch (err) {
+      const isLast = attempt === retries;
+      console.warn(`[ai] POST /draw error (attempt ${attempt + 1}/${retries + 1}):`, err);
+      if (isLast) return fallback;
+      await sleep(1500 * (attempt + 1));
+    }
+  }
+  return fallback;
+}
+
+async function fetchBotGuess(aiBase, book, prevStep) {
+  const strokes = prevStep?.strokes || prevStep?.drawing || [];
+  const originalPrompt = extractBookPrompt(book);
+  const fallback =
+    (prevStep?.text && prevStep.text.trim()) ||
+    originalPrompt ||
+    "Unrecognized drawing";
+  try {
+    const res = await fetch(`${aiBase}/guess`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        strokes,
+        paths: [],
+        width: 232,
+        height: 216,
+        hints: originalPrompt ? [originalPrompt] : [],
+      }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.warn(`[ai] POST /guess failed (${res.status}): ${body}`);
+      return fallback;
+    }
+    const data = await res.json();
+    const guess = typeof data?.guess === "string" ? data.guess.trim() : "";
+    if (guess && guess.toLowerCase() !== "a mysterious doodle" && data?.status !== "disabled") {
+      return guess;
+    }
+  } catch (err) {
+    console.warn("[ai] POST /guess error:", err);
+  }
+  return fallback;
+}
+
 // ── Server-side actor classes ──────────────────────────────────────────────────
 
 class LocalMatchmaker extends LocalActor {
@@ -87,7 +172,9 @@ class LocalMatchmaker extends LocalActor {
       }
       this.state.turn = nextTurn;
       const isDraw = this.state.mode === "animation" || nextTurn % 2 === 0;
-      this.state.deadline = Date.now() + (isDraw ? this.state.settings?.drawSeconds || 60 : this.state.settings?.guessSeconds || 45) * 1000;
+      this.state.deadline =
+        Date.now() +
+        (isDraw ? this.state.settings?.drawSeconds || 60 : this.state.settings?.guessSeconds || 45) * 1000;
     } else {
       return;
     }
@@ -99,48 +186,26 @@ class LocalMatchmaker extends LocalActor {
       if (!p) continue;
       if (p.isBot) {
         p.done = true;
-        const bookIdx = (s.seat + (this.state.turn || 0)) % Math.max(1, seats.length);
+        const bookIdx = getBookIndexForSeat(s.seat, this.state.turn || 0, seats.length);
         const book = this.state.books?.[bookIdx];
         if (book) {
           const prevStep = book.pages[book.pages.length - 1];
           if (isDrawTurn) {
-            let strokes = [{ c: 0, s: 1, p: [0.2, 0.5, 0.5, 0.3, 0.8, 0.5] }];
-            try {
-              const res = await fetch(`${aiBase}/draw`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  prompt: prevStep?.text || "a friendly doodle",
-                  width: 232,
-                  height: 216,
-                  steps: 2,
-                }),
+            if (prevStep?.kind !== "draw") {
+              const prompt = prevStep?.text || extractBookPrompt(book) || "a friendly doodle";
+              const strokes = await fetchBotDraw(aiBase, prompt, 232, 216, 4);
+              book.pages.push({
+                kind: "draw",
+                seat: s.seat,
+                author: s.name,
+                text: prompt,
+                drawing: strokes,
+                strokes,
+                ar: 4 / 3,
               });
-              if (res.ok) {
-                const data = await res.json();
-                if (Array.isArray(data.paths) && data.paths.length) {
-                  strokes = data.paths.map((path) => ({
-                    c: path.color ?? 0,
-                    s: path.radius === 3 ? 2 : 1,
-                    p: (path.points || []).flatMap((pt) => [pt[0] / 232, pt[1] / 216]),
-                  }));
-                }
-              }
-            } catch { /* fallback to default stroke */ }
-            book.pages.push({ kind: "draw", seat: s.seat, author: s.name, drawing: strokes, strokes, ar: 4 / 3 });
-          } else {
-            let guessText = "A mysterious doodle";
-            try {
-              const res = await fetch(`${aiBase}/guess`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ strokes: prevStep?.strokes || [] }),
-              });
-              if (res.ok) {
-                const data = await res.json();
-                if (data?.guess) guessText = String(data.guess);
-              }
-            } catch { /* fallback */ }
+            }
+          } else if (prevStep?.kind === "draw") {
+            const guessText = await fetchBotGuess(aiBase, book, prevStep);
             book.pages.push({ kind: "guess", seat: s.seat, author: s.name, text: guessText });
           }
         }
@@ -263,14 +328,14 @@ class LocalRelayRoom extends LocalActor {
     if (this.state.phase === "turn" && Array.isArray(this.state.books) && this.state.books.length) {
       const isDrawTurn = this.state.mode === "animation" || (this.state.turn || 0) % 2 === 0;
       for (const s of seats) {
-        const bookIdx = (s.seat + (this.state.turn || 0)) % Math.max(1, seats.length);
+        const bookIdx = getBookIndexForSeat(s.seat, this.state.turn || 0, seats.length);
         const book = this.state.books[bookIdx];
         const prevStep = book?.pages?.[book.pages.length - 1];
         assignments[s.connId] = isDrawTurn
           ? {
               kind: "draw",
               turn: this.state.turn || 0,
-              prompt: prevStep?.text || "A mystery doodle",
+              prompt: prevStep?.text || extractBookPrompt(book) || "A mystery doodle",
               deadline: this.state.deadline,
             }
           : {
@@ -430,7 +495,9 @@ class LocalRelayRoom extends LocalActor {
       }
       this.state.turn = nextTurn;
       const isDraw = this.state.mode === "animation" || nextTurn % 2 === 0;
-      this.state.deadline = Date.now() + (isDraw ? this.state.settings?.drawSeconds || 60 : this.state.settings?.guessSeconds || 45) * 1000;
+      this.state.deadline =
+        Date.now() +
+        (isDraw ? this.state.settings?.drawSeconds || 60 : this.state.settings?.guessSeconds || 45) * 1000;
     } else {
       return;
     }
@@ -442,48 +509,26 @@ class LocalRelayRoom extends LocalActor {
       if (!p) continue;
       if (p.isBot) {
         p.done = true;
-        const bookIdx = (s.seat + (this.state.turn || 0)) % Math.max(1, seats.length);
+        const bookIdx = getBookIndexForSeat(s.seat, this.state.turn || 0, seats.length);
         const book = this.state.books?.[bookIdx];
         if (book) {
           const prevStep = book.pages[book.pages.length - 1];
           if (isDrawTurn) {
-            let strokes = [{ c: 0, s: 1, p: [0.2, 0.5, 0.5, 0.3, 0.8, 0.5] }];
-            try {
-              const res = await fetch(`${aiBase}/draw`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  prompt: prevStep?.text || "a friendly doodle",
-                  width: 232,
-                  height: 216,
-                  steps: 2,
-                }),
+            if (prevStep?.kind !== "draw") {
+              const prompt = prevStep?.text || extractBookPrompt(book) || "a friendly doodle";
+              const strokes = await fetchBotDraw(aiBase, prompt, 232, 216, 4);
+              book.pages.push({
+                kind: "draw",
+                seat: s.seat,
+                author: s.name,
+                text: prompt,
+                drawing: strokes,
+                strokes,
+                ar: 4 / 3,
               });
-              if (res.ok) {
-                const data = await res.json();
-                if (Array.isArray(data.paths) && data.paths.length) {
-                  strokes = data.paths.map((path) => ({
-                    c: path.color ?? 0,
-                    s: path.radius === 3 ? 2 : 1,
-                    p: (path.points || []).flatMap((pt) => [pt[0] / 232, pt[1] / 216]),
-                  }));
-                }
-              }
-            } catch { /* fallback to default stroke */ }
-            book.pages.push({ kind: "draw", seat: s.seat, author: s.name, drawing: strokes, strokes, ar: 4 / 3 });
-          } else {
-            let guessText = "A mysterious doodle";
-            try {
-              const res = await fetch(`${aiBase}/guess`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ strokes: prevStep?.strokes || [] }),
-              });
-              if (res.ok) {
-                const data = await res.json();
-                if (data?.guess) guessText = String(data.guess);
-              }
-            } catch { /* fallback */ }
+            }
+          } else if (prevStep?.kind === "draw") {
+            const guessText = await fetchBotGuess(aiBase, book, prevStep);
             book.pages.push({ kind: "guess", seat: s.seat, author: s.name, text: guessText });
           }
         }
@@ -543,7 +588,6 @@ class LocalRelayRoom extends LocalActor {
       };
     } else if (msg.type === "identify") {
       const { deviceId, name } = msg || {};
-      // If another connection already holds this deviceId, replace it (reconnect)
       if (deviceId) {
         const oldKey = Object.keys(this.state.players).find(
           (k) => this.state.players[k]?.deviceId === deviceId && k !== conn.id
@@ -612,7 +656,8 @@ class LocalRelayRoom extends LocalActor {
       this.state.books = [];
       this.state.revealIndex = 0;
       const snap = this.buildSnapshot(conn.id);
-      this.state.totalTurns = Math.max(2, snap.seats.length);
+      const seatCount = Math.max(1, snap.seats.length);
+      this.state.totalTurns = Math.max(this.state.rounds || 3, seatCount * 2 - 1);
       for (const p of Object.values(this.state.players)) {
         if (p.isBot) {
           p.done = true;
@@ -632,32 +677,40 @@ class LocalRelayRoom extends LocalActor {
     } else if (msg.type === "submit_drawing") {
       const snap = this.buildSnapshot(conn.id);
       const seat = snap.seats.find((s) => s.connId === conn.id)?.seat ?? 0;
-      const bookIdx = (seat + (this.state.turn || 0)) % Math.max(1, snap.seats.length);
-      if (this.state.books?.[bookIdx]) {
-        this.state.books[bookIdx].pages.push({
-          kind: "draw",
-          seat,
-          author: this.state.players[conn.id]?.name || "Player",
-          drawing: msg.strokes || [],
-          strokes: msg.strokes || [],
-          ar: msg.ar || 4 / 3,
-        });
+      const bookIdx = getBookIndexForSeat(seat, this.state.turn || 0, snap.seats.length);
+      const book = this.state.books?.[bookIdx];
+      if (book) {
+        const lastPage = book.pages[book.pages.length - 1];
+        if (!lastPage || lastPage.kind !== "draw") {
+          book.pages.push({
+            kind: "draw",
+            seat,
+            author: this.state.players[conn.id]?.name || "Player",
+            drawing: msg.strokes || [],
+            strokes: msg.strokes || [],
+            ar: msg.ar || 4 / 3,
+          });
+        }
       }
       if (this.state.players[conn.id]) this.state.players[conn.id].done = true;
       await this._maybeAdvancePhase();
     } else if (msg.type === "bot_draw") {
       const snap = this.buildSnapshot(conn.id);
       const botSeat = snap.seats.find((s) => s.seat === msg.seat && s.isBot);
-      const bookIdx = (msg.seat + (this.state.turn || 0)) % Math.max(1, snap.seats.length);
-      if (this.state.books?.[bookIdx]) {
-        this.state.books[bookIdx].pages.push({
-          kind: "draw",
-          seat: msg.seat,
-          author: botSeat?.name || "Bot",
-          drawing: msg.strokes || [],
-          strokes: msg.strokes || [],
-          ar: msg.ar || 4 / 3,
-        });
+      const bookIdx = getBookIndexForSeat(msg.seat, this.state.turn || 0, snap.seats.length);
+      const book = this.state.books?.[bookIdx];
+      if (book) {
+        const lastPage = book.pages[book.pages.length - 1];
+        if (!lastPage || lastPage.kind !== "draw") {
+          book.pages.push({
+            kind: "draw",
+            seat: msg.seat,
+            author: botSeat?.name || "Bot",
+            drawing: msg.strokes || [],
+            strokes: msg.strokes || [],
+            ar: msg.ar || 4 / 3,
+          });
+        }
       }
       if (botSeat && this.state.players[botSeat.connId]) {
         this.state.players[botSeat.connId].done = true;
@@ -666,14 +719,18 @@ class LocalRelayRoom extends LocalActor {
     } else if (msg.type === "submit_guess") {
       const snap = this.buildSnapshot(conn.id);
       const seat = snap.seats.find((s) => s.connId === conn.id)?.seat ?? 0;
-      const bookIdx = (seat + (this.state.turn || 0)) % Math.max(1, snap.seats.length);
-      if (this.state.books?.[bookIdx]) {
-        this.state.books[bookIdx].pages.push({
-          kind: "guess",
-          seat,
-          author: this.state.players[conn.id]?.name || "Player",
-          text: String(msg.text || "").trim() || "A doodle",
-        });
+      const bookIdx = getBookIndexForSeat(seat, this.state.turn || 0, snap.seats.length);
+      const book = this.state.books?.[bookIdx];
+      if (book) {
+        const lastPage = book.pages[book.pages.length - 1];
+        if (lastPage?.kind === "draw") {
+          book.pages.push({
+            kind: "guess",
+            seat,
+            author: this.state.players[conn.id]?.name || "Player",
+            text: String(msg.text || "").trim() || "A doodle",
+          });
+        }
       }
       if (this.state.players[conn.id]) this.state.players[conn.id].done = true;
       await this._maybeAdvancePhase();
