@@ -163,21 +163,75 @@
 }
 
 .dark [class*="bg-berry/"] {
-  background-color: hsl(335 70% 48% / 0.15) !important;
+  background-color: hsl(335 85% 58% / 0.22) !important;
+}
+
+.dark .bg-berry {
+  background-color: #FF3B7F !important;
+  color: #FFFFFF !important;
+}
+
+.dark .text-berry {
+  color: #FF5C9D !important;
+}
+
+.dark .bg-sunny {
+  background-color: #FFD43B !important;
+  color: #2C2249 !important;
+}
+
+.dark .text-sunny {
+  color: #FFE066 !important;
 }
 
 .dark [class*="bg-ocean/"] {
-  background-color: hsl(205 70% 45% / 0.15) !important;
+  background-color: hsl(205 85% 52% / 0.22) !important;
+}
+
+.dark .bg-ocean {
+  background-color: #3B9EFF !important;
+  color: #FFFFFF !important;
+}
+
+.dark .text-ocean {
+  color: #61B0FF !important;
 }
 
 .dark [class*="bg-minty/"] {
-  background-color: hsl(145 50% 45% / 0.15) !important;
+  background-color: hsl(145 65% 50% / 0.22) !important;
+}
+
+.dark .bg-minty {
+  background-color: #1DD182 !important;
+  color: #2C2249 !important;
+}
+
+.dark .text-minty {
+  color: #3BE397 !important;
 }
 
 .dark [class*="bg-tangerine/"] {
-  background-color: hsl(34 80% 52% / 0.15) !important;
+  background-color: hsl(34 90% 55% / 0.22) !important;
+}
+
+.dark .bg-tangerine {
+  background-color: #FF8824 !important;
+  color: #FFFFFF !important;
+}
+
+.dark .text-tangerine {
+  color: #FFA44D !important;
 }
 
 .dark [class*="bg-grape/"] {
-  background-color: hsl(265 60% 45% / 0.15) !important;
+  background-color: hsl(265 75% 60% / 0.22) !important;
+}
+
+.dark .bg-grape {
+  background-color: #9B4DCA !important;
+  color: #FFFFFF !important;
+}
+
+.dark .text-grape {
+  color: #B872EC !important;
 }

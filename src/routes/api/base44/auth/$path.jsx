@@ -201,6 +201,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           }));
           const isOnline = !!(target.lastSeen && Date.now() - new Date(target.lastSeen).getTime() < 90_000);
           let isFollowing = false;
+          let isFollowedBy = false;
           let isFriend = false;
           if (user && user.id !== target.id) {
             const [f1, f2] = await Promise.all([
@@ -208,6 +209,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
               db.Follow.findUnique({ where: { followerId_followingId: { followerId: target.id, followingId: user.id } } }),
             ]);
             isFollowing = !!f1;
+            isFollowedBy = !!f2;
             isFriend = !!(f1 && f2);
           }
           return json({
@@ -221,6 +223,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
               showStats: target.showStats ?? true,
               isOnline,
               isFollowing,
+              isFollowedBy,
               isFriend,
               doodles,
               gamesCount: games.length,
@@ -713,10 +716,18 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           });
           if (existing) {
             await db.Follow.delete({ where: { id: existing.id } });
-            return json({ following: false });
+          } else {
+            await db.Follow.create({ data: { followerId: user.id, followingId: targetUserId } });
           }
-          await db.Follow.create({ data: { followerId: user.id, followingId: targetUserId } });
-          return json({ following: true });
+          const [f1, f2] = await Promise.all([
+            db.Follow.findUnique({ where: { followerId_followingId: { followerId: user.id, followingId: targetUserId } } }),
+            db.Follow.findUnique({ where: { followerId_followingId: { followerId: targetUserId, followingId: user.id } } }),
+          ]);
+          return json({
+            following: !!f1,
+            isFollowedBy: !!f2,
+            isFriend: !!(f1 && f2),
+          });
         }
 
         // ── Invite friend to room ──
@@ -730,6 +741,42 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
             data: { fromUserId: user.id, toUserId, roomCode },
           });
           return json({ ok: true });
+        }
+
+        // ── Dismiss invite ──
+        if (path === "invite-dismiss") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const inviteId = String(body.inviteId || "");
+          if (inviteId) {
+            await db.GameInvite.deleteMany({ where: { id: inviteId, toUserId: user.id } }).catch(() => {});
+          }
+          return json({ ok: true });
+        }
+
+        // ── Notifications ──
+        if (path === "notifications") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const invites = await db.GameInvite.findMany({
+            where: {
+              toUserId: user.id,
+              created_at: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+            },
+            include: { fromUser: { select: { id: true, full_name: true, profileImage: true } } },
+            orderBy: { created_at: "desc" },
+            take: 20,
+          });
+          return json({
+            invites: invites.map((inv) => ({
+              id: inv.id,
+              roomCode: inv.roomCode,
+              fromName: inv.fromUser?.full_name || "Friend",
+              fromUserId: inv.fromUserId,
+              fromProfileImage: inv.fromUser?.profileImage,
+              created_at: inv.created_at,
+            })),
+          });
         }
 
         // ── MCP respond ──

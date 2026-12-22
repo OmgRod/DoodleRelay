@@ -845,6 +845,8 @@ export default class RelayRoom extends Actor {
         const name = String(msg.name || '').replace(/\s+/g, ' ').trim().slice(0, 16);
         if (!name) return;
         seat.name = name;
+        if (msg.userId) seat.userId = String(msg.userId);
+        if (typeof msg.profileImage === 'string' || msg.profileImage === null) seat.profileImage = msg.profileImage;
         await this.persist();
         this.pushAll();
         return;

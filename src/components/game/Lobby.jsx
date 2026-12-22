@@ -1,8 +1,16 @@
 // src/components/game/Lobby.jsx
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Bot, Check, Crown, Plus, X } from "lucide-react";
+import { Bot, Check, Crown, Plus, X, Info } from "lucide-react";
 import { TONES } from "@/lib/relay/tones";
+import UserAvatar from "@/components/account/UserAvatar";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const DRAW_TIMES = [60, 90, 120];
 const MODES = [
@@ -12,6 +20,8 @@ const MODES = [
 ];
 
 export default function Lobby({ code, state, send }) {
+  const [activeInfo, setActiveInfo] = useState(null); // 'mode' | 'time' | 'closing' | null
+
   const settings = state?.settings || {
     drawSeconds: 60,
     guessSeconds: 45,
@@ -44,13 +54,12 @@ export default function Lobby({ code, state, send }) {
               key={seat.seat}
               className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-ink/[0.03]"
             >
-              <span
-                className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-semibold text-white ${
-                  TONES[i % TONES.length]
-                }`}
-              >
-                {(seat.name || "?").slice(0, 1).toUpperCase()}
-              </span>
+              <UserAvatar
+                profileImage={seat.profileImage}
+                name={seat.name}
+                size={8}
+                className={seat.profileImage ? "border border-ink/15 bg-white h-8 w-8" : `${TONES[i % TONES.length]} h-8 w-8`}
+              />
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
                 {seat.userId ? (
                   <Link
@@ -103,66 +112,103 @@ export default function Lobby({ code, state, send }) {
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/40">
-                Mode
-              </span>
-              {MODES.map((mode) => (
+            {/* Mode selection with Info button */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/40">
+                  Mode
+                </span>
                 <button
-                  key={mode.id}
-                  onClick={() => send({ type: "mode", mode: mode.id })}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                    state?.mode === mode.id
-                      ? "bg-ink text-paper"
-                      : "bg-ink/5 text-ink/60 hover:bg-ink/10"
-                  }`}
+                  type="button"
+                  onClick={() => setActiveInfo("mode")}
+                  className="text-ink/40 hover:text-ink transition"
+                  aria-label="Mode info"
                 >
-                  {mode.label}
+                  <Info className="h-3.5 w-3.5" />
                 </button>
-              ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {MODES.map((mode) => (
+                  <button
+                    key={mode.id}
+                    onClick={() => send({ type: "mode", mode: mode.id })}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      state?.mode === mode.id
+                        ? "bg-ink text-paper"
+                        : "bg-ink/5 text-ink/60 hover:bg-ink/10"
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/40">
-                Drawing time
-              </span>
-              {DRAW_TIMES.map((seconds) => (
+            {/* Drawing time selection with Info button */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/40">
+                  Drawing time
+                </span>
                 <button
-                  key={seconds}
-                  onClick={() =>
+                  type="button"
+                  onClick={() => setActiveInfo("time")}
+                  className="text-ink/40 hover:text-ink transition"
+                  aria-label="Drawing time info"
+                >
+                  <Info className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {DRAW_TIMES.map((seconds) => (
+                  <button
+                    key={seconds}
+                    onClick={() =>
+                      send({
+                        type: "settings",
+                        drawSeconds: seconds,
+                        guessSeconds: settings.guessSeconds,
+                      })
+                    }
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      settings.drawSeconds === seconds
+                        ? "bg-ink text-paper"
+                        : "bg-ink/5 text-ink/60 hover:bg-ink/10"
+                    }`}
+                  >
+                    {seconds}s
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Closing pass checkbox with Info button */}
+            <div className="flex items-center gap-2 pt-1">
+              <label className="flex items-center gap-2 text-xs font-semibold text-ink/50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!!settings.closingStep}
+                  onChange={(event) =>
                     send({
                       type: "settings",
-                      drawSeconds: seconds,
+                      drawSeconds: settings.drawSeconds,
                       guessSeconds: settings.guessSeconds,
+                      closingStep: event.target.checked,
                     })
                   }
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                    settings.drawSeconds === seconds
-                      ? "bg-ink text-paper"
-                      : "bg-ink/5 text-ink/60 hover:bg-ink/10"
-                  }`}
-                >
-                  {seconds}s
-                </button>
-              ))}
+                  className="h-3.5 w-3.5 accent-ink"
+                />
+                Extra closing pass
+              </label>
+              <button
+                type="button"
+                onClick={() => setActiveInfo("closing")}
+                className="text-ink/40 hover:text-ink transition"
+                aria-label="Extra closing pass info"
+              >
+                <Info className="h-3.5 w-3.5" />
+              </button>
             </div>
-
-            <label className="flex items-center gap-2 text-xs font-semibold text-ink/50">
-              <input
-                type="checkbox"
-                checked={!!settings.closingStep}
-                onChange={(event) =>
-                  send({
-                    type: "settings",
-                    drawSeconds: settings.drawSeconds,
-                    guessSeconds: settings.guessSeconds,
-                    closingStep: event.target.checked,
-                  })
-                }
-                className="h-3.5 w-3.5 accent-ink"
-              />
-              Extra closing pass
-            </label>
 
             <button
               onClick={() => send({ type: "start" })}
@@ -208,6 +254,41 @@ export default function Lobby({ code, state, send }) {
           </p>
         </div>
       </aside>
+
+      {/* Info Modals */}
+      <Dialog open={activeInfo !== null} onOpenChange={(open) => !open && setActiveInfo(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {activeInfo === "mode" && "Game Modes Explained"}
+              {activeInfo === "time" && "Drawing Time Explained"}
+              {activeInfo === "closing" && "Extra Closing Pass Explained"}
+            </DialogTitle>
+            <DialogDescription className="pt-2 text-sm leading-relaxed text-ink/70">
+              {activeInfo === "mode" && (
+                <span className="space-y-2 block">
+                  <strong className="block text-ink">Normal</strong>
+                  Classic telephone game style where players alternate between drawing prompts and guessing previous drawings.
+                  <span className="block mt-2 font-semibold text-ink">Score</span>
+                  Competitive variant where points are awarded based on correct guesses and entertaining doodles.
+                  <span className="block mt-2 font-semibold text-ink">Animation</span>
+                  Focused mode designed to build smooth frame-by-frame sequential artwork across passing books.
+                </span>
+              )}
+              {activeInfo === "time" && (
+                <span>
+                  Controls how many seconds (60s, 90s, or 120s) each player has to sketch their assigned prompt or drawing during the drawing phase. Choose longer times for detailed masterpieces or shorter times for frantic sketching!
+                </span>
+              )}
+              {activeInfo === "closing" && (
+                <span>
+                  Adds a final guessing/closing pass at the very end of the round chain before the final book reveal. This ensures every book ends with a final hilarious guess statement summarizing the final drawing.
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

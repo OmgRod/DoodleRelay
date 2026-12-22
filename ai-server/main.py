@@ -1,37 +1,37 @@
 import base64
 import io
+import json
 import os
+import random
+import re
 import threading
+from collections import Counter, defaultdict
+from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
-import torch
-from diffusers import AutoPipelineForText2Image, EulerDiscreteScheduler
 from fastapi import FastAPI
 from PIL import Image
 from pydantic import BaseModel, Field
 import uvicorn
 
+from prompt_bank import normalize_prompt, random_suggestion
+
 app = FastAPI()
 
-MODEL_ID = os.getenv("MODEL_ID", "stabilityai/sd-turbo")
-DEVICE = os.getenv("DEVICE", "cpu")
-ENABLE_CAPTIONING = os.getenv("ENABLE_CAPTIONING", "1") == "1"
-CAPTION_MODEL_ID = os.getenv("CAPTION_MODEL_ID", "Salesforce/blip-image-captioning-base")
+# Cache paths (matches build_doodle_cache.py)
+CACHE_DIR = Path(os.getenv("CACHE_DIR", "./doodle_cache"))
+MANIFEST_PATH = CACHE_DIR / "manifest.json"
+ITEMS_DIR = CACHE_DIR / "items"
 
-PIPE_LOCK = threading.Lock()
-CAPTION_LOCK = threading.Lock()
+# Optional in-memory LRU-ish cache for hot JSON items so disk I/O stays minimal.
+ITEM_CACHE_SIZE = max(0, int(os.getenv("ITEM_CACHE_SIZE", "256")))
 
-print(f"Loading {MODEL_ID} on {DEVICE}...")
-pipe = AutoPipelineForText2Image.from_pretrained(
-    MODEL_ID,
-    torch_dtype=torch.float32,
-).to(DEVICE)
-pipe.set_progress_bar_config(disable=True)
-print("SD-Turbo ready on http://0.0.0.0:7865")
+MANIFEST_LOCK = threading.Lock()
+ITEM_CACHE_LOCK = threading.Lock()
 
-# Matches gartic.Theme.PALETTE_RGBA indices 0..7
+# Matches Theme.PALETTE_RGBA indices 0..7
 PALETTE_RGB = np.array(
     [
         [44, 34, 73],     # 0: INK (dark)
@@ -45,34 +45,140 @@ PALETTE_RGB = np.array(
     ],
     dtype=np.float32,
 )
-INK_PALETTE_RGB = PALETTE_RGB[:7]
+PALETTE_NAMES = ["ink", "pink", "orange", "yellow", "mint", "blue", "purple", "white"]
 
-_caption_processor = None
-_caption_model = None
+STOPWORDS = {
+    "a", "an", "the", "in", "on", "at", "with", "of", "for", "to", "and",
+    "or", "who", "is", "are", "was", "very", "while", "from", "like", "its",
+}
 
 
-def get_captioner():
-    global _caption_processor, _caption_model
-    if not ENABLE_CAPTIONING:
+def tokenize_prompt(prompt: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]+", (prompt or "").lower())
+    return {w for w in words if w not in STOPWORDS and len(w) > 1}
+
+
+def build_token_index(manifest: dict[str, str]) -> dict[str, list[str]]:
+    index: dict[str, list[str]] = defaultdict(list)
+    for key in manifest:
+        for tok in tokenize_prompt(key):
+            index[tok].append(key)
+    return dict(index)
+
+
+def load_cache_manifest() -> dict[str, str]:
+    if not MANIFEST_PATH.exists():
+        return {}
+    try:
+        data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+CACHE_MANIFEST: dict[str, str] = load_cache_manifest()
+TOKEN_INDEX: dict[str, list[str]] = build_token_index(CACHE_MANIFEST)
+_ITEM_CACHE: dict[str, list[dict[str, Any]]] = {}
+
+
+def reload_cache_manifest() -> dict[str, str]:
+    global CACHE_MANIFEST, TOKEN_INDEX
+    with MANIFEST_LOCK:
+        CACHE_MANIFEST = load_cache_manifest()
+        TOKEN_INDEX = build_token_index(CACHE_MANIFEST)
+    with ITEM_CACHE_LOCK:
+        _ITEM_CACHE.clear()
+    return CACHE_MANIFEST
+
+
+def _read_item_paths(item_id: str) -> list[dict[str, Any]] | None:
+    if ITEM_CACHE_SIZE > 0:
+        with ITEM_CACHE_LOCK:
+            cached = _ITEM_CACHE.get(item_id)
+            if cached is not None:
+                return cached
+
+    item_file = ITEMS_DIR / f"{item_id}.json"
+    if not item_file.exists():
+        return None
+    try:
+        data = json.loads(item_file.read_text(encoding="utf-8"))
+        paths = data.get("paths")
+        if not isinstance(paths, list):
+            return None
+    except Exception:
+        return None
+
+    if ITEM_CACHE_SIZE > 0:
+        with ITEM_CACHE_LOCK:
+            if len(_ITEM_CACHE) >= ITEM_CACHE_SIZE:
+                _ITEM_CACHE.pop(next(iter(_ITEM_CACHE)))
+            _ITEM_CACHE[item_id] = paths
+    return paths
+
+
+def lookup_cached_paths(prompt: str) -> list[dict[str, Any]] | None:
+    key = normalize_prompt(prompt)
+    with MANIFEST_LOCK:
+        item_id = CACHE_MANIFEST.get(key)
+    if not item_id:
+        return None
+    return _read_item_paths(item_id)
+
+
+def lookup_similar_cached_paths(prompt: str) -> tuple[list[dict[str, Any]] | None, str | None]:
+    """Fast inverted-index token-overlap lookup for custom user prompts."""
+    query_tokens = tokenize_prompt(prompt)
+    if not query_tokens:
         return None, None
-    if _caption_model is None:
-        from transformers import BlipForConditionalGeneration, BlipProcessor
 
-        print(f"Loading captioner {CAPTION_MODEL_ID} on {DEVICE}...")
-        _caption_processor = BlipProcessor.from_pretrained(CAPTION_MODEL_ID)
-        _caption_model = BlipForConditionalGeneration.from_pretrained(
-            CAPTION_MODEL_ID,
-            torch_dtype=torch.float32,
-        ).to(DEVICE)
-        _caption_model.eval()
-    return _caption_processor, _caption_model
+    with MANIFEST_LOCK:
+        scores: dict[str, int] = defaultdict(int)
+        for tok in query_tokens:
+            for key in TOKEN_INDEX.get(tok, ()):
+                scores[key] += 1
+        if not scores:
+            return None, None
+        best_score = max(scores.values())
+        best_keys = [k for k, s in scores.items() if s == best_score]
+        chosen_key = random.choice(best_keys)
+        item_id = CACHE_MANIFEST.get(chosen_key)
+
+    if not item_id:
+        return None, None
+    paths = _read_item_paths(item_id)
+    if paths is None:
+        return None, None
+    return paths, chosen_key
+
+
+def lookup_random_cached_paths(exclude_prompt: str | None = None) -> tuple[list[dict[str, Any]] | None, str | None]:
+    """Fallback to any cached doodle so /draw never has to return an empty canvas."""
+    with MANIFEST_LOCK:
+        keys = list(CACHE_MANIFEST.keys())
+    if not keys:
+        return None, None
+
+    exclude_key = normalize_prompt(exclude_prompt or "")
+    candidates = [k for k in keys if k != exclude_key] or keys
+    random.shuffle(candidates)
+
+    for key in candidates[:16]:
+        with MANIFEST_LOCK:
+            item_id = CACHE_MANIFEST.get(key)
+        if not item_id:
+            continue
+        paths = _read_item_paths(item_id)
+        if paths:
+            return paths, key
+    return None, None
 
 
 class DrawRequest(BaseModel):
     prompt: str
     width: int = Field(default=232, ge=64, le=1024)
     height: int = Field(default=216, ge=64, le=1024)
-    steps: int = Field(default=4, ge=4, le=12)
+    steps: int = Field(default=4, ge=1, le=12)
 
 
 class GuessRequest(BaseModel):
@@ -132,114 +238,111 @@ def decode_guess_image(req: GuessRequest) -> Image.Image:
     return render_strokes_to_image(req.paths, req.strokes, req.width, req.height)
 
 
-def nearest_palette_index(rgb: np.ndarray) -> int:
-    if float(rgb.mean()) > 235.0:
-        return 0
-    max_c = float(rgb.max())
-    min_c = float(rgb.min())
-    if max_c < 95.0 and (max_c - min_c) < 28.0:
-        return 0
-    colored_dists = np.sum((INK_PALETTE_RGB[1:] - rgb) ** 2, axis=1)
-    best_colored_idx = int(np.argmin(colored_dists)) + 1
-    best_colored_dist = float(colored_dists[best_colored_idx - 1])
-    ink_dist = float(np.sum((INK_PALETTE_RGB[0] - rgb) ** 2))
-    if (max_c - min_c) < 24.0 and ink_dist < best_colored_dist * 1.15:
-        return 0
-    return best_colored_idx
+def guess_from_strokes_and_image(req: GuessRequest, img: Image.Image) -> tuple[str, float]:
+    """Zero-AI local guesser using hints, stroke count, bounding-box shape, and dominant palette."""
+    clean_hints = [h.strip() for h in (req.hints or []) if isinstance(h, str) and h.strip()]
 
+    # Dominant non-white color
+    small = np.asarray(img.resize((64, 64), Image.Resampling.BILINEAR), dtype=np.float32)
+    non_white = small[small.mean(axis=2) < 240.0]
+    color_name = ""
+    if len(non_white) > 0:
+        dists = np.sum((PALETTE_RGB[:, None, :] - non_white[None, :, :]) ** 2, axis=2)
+        nearest = np.argmin(dists, axis=0)
+        top_idx, _ = Counter(int(i) for i in nearest).most_common(1)[0]
+        if top_idx not in (0, 7):
+            color_name = PALETTE_NAMES[top_idx]
 
-def sample_contour_color(rgb_small: np.ndarray, contour: np.ndarray, out_w: int, out_h: int) -> int:
-    mask = np.zeros((out_h, out_w), dtype=np.uint8)
-    cv2.drawContours(mask, [contour], -1, 255, thickness=3)
-    pixels = rgb_small[mask == 255].astype(np.float32)
-    if len(pixels) == 0:
-        return 0
-    luma = pixels.mean(axis=1)
-    ink_pixels = pixels[luma < 225.0]
-    pool = ink_pixels if len(ink_pixels) > 0 else pixels
-    max_c = pool.max(axis=1)
-    min_c = pool.min(axis=1)
-    vivid = pool[(max_c - min_c) >= 35.0]
-    sample = np.median(vivid if len(vivid) >= max(3, len(pool) // 4) else pool, axis=0)
-    return nearest_palette_index(sample)
+    # Simple coverage/shape estimate from grayscale pixels
+    gray = cv2.cvtColor(small.astype(np.uint8), cv2.COLOR_RGB2GRAY)
+    ink_mask = gray < 220
+    coverage = float(ink_mask.mean())
 
+    if coverage < 0.015:
+        return ("blank canvas", 0.1)
 
-def resample_polyline(pts: np.ndarray, max_pts: int) -> list[list[int]]:
-    if len(pts) <= max_pts:
-        return [[int(x), int(y)] for x, y in pts]
-    indices = np.linspace(0, len(pts) - 1, max_pts).astype(int)
-    return [[int(x), int(y)] for x, y in pts[indices]]
+    if clean_hints:
+        # Prefer hints that match the dominant color word if one exists
+        if color_name:
+            colored_hints = [h for h in clean_hints if color_name in h.lower()]
+            if colored_hints:
+                return (random.choice(colored_hints), 0.35)
+        return (random.choice(clean_hints), 0.25)
 
+    # Rough aspect-ratio shape guess
+    ys, xs = np.where(ink_mask)
+    w = max(1, int(xs.max() - xs.min()))
+    h = max(1, int(ys.max() - ys.min()))
+    ratio = w / h
 
-def image_to_gartic_paths(pil_img, out_w=232, out_h=216, max_paths=80, max_pts=64):
-    rgb_img = np.array(pil_img.convert("RGB"))
-    rgb_small = cv2.resize(rgb_img, (out_w, out_h), interpolation=cv2.INTER_AREA)
-    gray = cv2.cvtColor(rgb_small, cv2.COLOR_RGB2GRAY)
-    blur = cv2.GaussianBlur(gray, (3, 3), 0)
-    edges = cv2.adaptiveThreshold(blur, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 11, 6)
-    hsv = cv2.cvtColor(rgb_small, cv2.COLOR_RGB2HSV)
-    sat_edges = cv2.Canny(hsv[:, :, 1], 60, 150)
-    combined = cv2.bitwise_or(edges, sat_edges)
-    combined = cv2.morphologyEx(combined, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    if ratio > 1.65:
+        shape = "long object"
+    elif ratio < 0.6:
+        shape = "tall tower"
+    elif coverage > 0.28:
+        shape = "big scribble"
+    else:
+        shape = "sketch"
 
-    contours, _ = cv2.findContours(combined, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
-    contours = sorted(contours, key=lambda c: cv2.arcLength(c, False), reverse=True)
-
-    paths = []
-    for c in contours:
-        if len(paths) >= max_paths or cv2.arcLength(c, False) < 14:
-            continue
-        color_idx = sample_contour_color(rgb_small, c, out_w, out_h)
-        approx = cv2.approxPolyDP(c, epsilon=1.5, closed=False).reshape(-1, 2)
-        pts = resample_polyline(approx, max_pts=max_pts)
-        if len(pts) >= 2:
-            paths.append({"color": color_idx, "radius": 3 if color_idx == 0 else 2, "points": pts})
-    return paths
-
-
-def fresh_euler_scheduler(base_scheduler: EulerDiscreteScheduler) -> EulerDiscreteScheduler:
-    return EulerDiscreteScheduler.from_config(base_scheduler.config)
+    return (f"{color_name} {shape}".strip(), 0.15)
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "mode": "zero_ai_cache",
+        "ai_enabled": False,
+        "cached_entries": len(CACHE_MANIFEST),
+        "indexed_tokens": len(TOKEN_INDEX),
+    }
+
+
+@app.get("/cache/stats")
+def cache_stats():
+    return {
+        "cache_dir": str(CACHE_DIR),
+        "manifest_exists": MANIFEST_PATH.exists(),
+        "entries": len(CACHE_MANIFEST),
+        "indexed_tokens": len(TOKEN_INDEX),
+        "memory_cached_items": len(_ITEM_CACHE),
+    }
+
+
+@app.post("/cache/reload")
+def cache_reload():
+    manifest = reload_cache_manifest()
+    return {"ok": True, "entries": len(manifest), "indexed_tokens": len(TOKEN_INDEX)}
+
+
+@app.get("/cache/random")
+def cache_random(exclude: str | None = None):
+    prompt = random_suggestion(exclude=exclude)
+    return {"prompt": prompt, "cached": lookup_cached_paths(prompt) is not None}
 
 
 @app.post("/guess")
 def guess(req: GuessRequest):
     img = decode_guess_image(req)
-    processor, model = get_captioner()
-    if processor is None or model is None:
-        return {"guess": "", "confidence": 0.0, "status": "disabled"}
-
-    with CAPTION_LOCK:
-        inputs = processor(images=img, text="a drawing of", return_tensors="pt").to(DEVICE)
-        with torch.no_grad():
-            out_ids = model.generate(**inputs, max_new_tokens=20)
-        caption = processor.decode(out_ids[0], skip_special_tokens=True).strip()
-
-    print(f"[guess] caption={caption!r}", flush=True)
-    return {"guess": caption, "confidence": 0.6, "status": "ok"}
+    text, conf = guess_from_strokes_and_image(req, img)
+    return {"guess": text, "confidence": conf, "status": "ok"}
 
 
 @app.post("/draw")
 def draw(req: DrawRequest):
-    steps = max(4, req.steps)
-    prompt = (
-        f"clean recognizable colored ink illustration of {req.prompt}, "
-        "bold outlines, flat colors, centered subject, plain white background, no text"
-    )
-    with PIPE_LOCK:
-        pipe.scheduler = fresh_euler_scheduler(pipe.scheduler)
-        image = pipe(
-            prompt=prompt,
-            num_inference_steps=steps,
-            guidance_scale=0.0,
-            width=512,
-            height=512,
-        ).images[0]
-    return {"paths": image_to_gartic_paths(image, req.width, req.height)}
+    cached_paths = lookup_cached_paths(req.prompt)
+    if cached_paths is not None:
+        return {"paths": cached_paths, "source": "cache"}
+
+    similar_paths, matched_key = lookup_similar_cached_paths(req.prompt)
+    if similar_paths is not None:
+        return {"paths": similar_paths, "source": "cache_similar", "matched": matched_key}
+
+    fallback_paths, fallback_key = lookup_random_cached_paths(exclude_prompt=req.prompt)
+    if fallback_paths is not None:
+        return {"paths": fallback_paths, "source": "cache_random_fallback", "matched": fallback_key}
+
+    return {"paths": [], "source": "cache_empty"}
 
 
 if __name__ == "__main__":

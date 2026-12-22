@@ -46,7 +46,12 @@ function PublicProfilePage() {
       });
       const data = await res.json();
       if (res.ok) {
-        setProfile((prev) => (prev ? { ...prev, isFollowing: data.following } : prev));
+        setProfile((prev) => (prev ? {
+          ...prev,
+          isFollowing: data.following,
+          isFollowedBy: data.isFollowedBy,
+          isFriend: data.isFriend,
+        } : prev));
       }
     } finally {
       setFollowBusy(false);
@@ -122,40 +127,55 @@ function PublicProfilePage() {
                 </div>
 
                 {user && user.id !== profile.id && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={toggleFollow}
-                      disabled={followBusy}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                        profile.isFollowing
-                          ? "border border-ink/20 bg-white text-ink hover:bg-red-50 hover:text-red-700 hover:border-red-200"
-                          : "bg-ink text-paper hover:bg-ink/90"
-                      }`}
-                    >
-                      {profile.isFollowing ? (
-                        <>
-                          <UserCheck className="h-3.5 w-3.5" /> {profile.isFriend ? "Friends" : "Following"}
-                        </>
-                      ) : (
-                        <>
-                          <UserPlus className="h-3.5 w-3.5" /> Follow
-                        </>
-                      )}
-                    </button>
-                    <ReportDialog
-                      targetType="user"
-                      targetId={profile.id}
-                      trigger={
-                        <button
-                          type="button"
-                          className="rounded-full border border-ink/15 p-2 text-ink/50 transition hover:border-berry/30 hover:text-berry"
-                          aria-label="Report user"
-                        >
-                          <Flag className="h-3.5 w-3.5" />
-                        </button>
-                      }
-                    />
+                  <div className="flex flex-col items-end gap-2">
+                    {profile.isFollowedBy && !profile.isFriend && (
+                      <span className="rounded-full bg-grape/10 px-2.5 py-0.5 text-[11px] font-medium text-grape">
+                        Follows you
+                      </span>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={toggleFollow}
+                        disabled={followBusy}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
+                          profile.isFollowing
+                            ? "border border-ink/20 bg-white text-ink hover:bg-red-50 hover:text-red-700 hover:border-red-200"
+                            : "bg-ink text-paper hover:bg-ink/90"
+                        }`}
+                      >
+                        {profile.isFriend ? (
+                          <>
+                            <UserCheck className="h-3.5 w-3.5" /> Friends
+                          </>
+                        ) : profile.isFollowing ? (
+                          <>
+                            <UserCheck className="h-3.5 w-3.5" /> Following
+                          </>
+                        ) : profile.isFollowedBy ? (
+                          <>
+                            <UserPlus className="h-3.5 w-3.5" /> Follow Back
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="h-3.5 w-3.5" /> Follow
+                          </>
+                        )}
+                      </button>
+                      <ReportDialog
+                        targetType="user"
+                        targetId={profile.id}
+                        trigger={
+                          <button
+                            type="button"
+                            className="rounded-full border border-ink/15 p-2 text-ink/50 transition hover:border-berry/30 hover:text-berry"
+                            aria-label="Report user"
+                          >
+                            <Flag className="h-3.5 w-3.5" />
+                          </button>
+                        }
+                      />
+                    </div>
                   </div>
                 )}
               </div>
