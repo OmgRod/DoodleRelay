@@ -90,6 +90,21 @@ function AdminPortalPage() {
           </Link>
 
           <Link
+            to="/admin/doodles"
+            className="group rounded-2xl border border-ink/10 bg-white p-6 transition hover:border-ink/30"
+          >
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-mint/15 text-ink">
+              <Palette className="h-5 w-5" />
+            </span>
+            <h2 className="mt-4 font-display text-lg font-semibold text-ink group-hover:underline">
+              Doodles Moderation
+            </h2>
+            <p className="mt-1 text-sm text-ink/55">
+              Search user doodles, inspect replays, and take them down.
+            </p>
+          </Link>
+
+          <Link
             to="/admin/reports"
             className="group rounded-2xl border border-ink/10 bg-white p-6 transition hover:border-ink/30"
           >

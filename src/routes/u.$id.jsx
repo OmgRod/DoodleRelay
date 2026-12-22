@@ -1,13 +1,23 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Lock, User, UserCheck, UserPlus } from "lucide-react";
+import { Flag, Lock, User, UserCheck, UserPlus } from "lucide-react";
+import { toast } from "sonner";
 import TopNav from "@/components/TopNav";
+import ReportDialog from "@/components/ReportDialog";
 import DoodleTile from "@/components/account/DoodleTile";
 import { useAuth } from "@/lib/AuthContext";
 
 export const Route = createFileRoute("/u/$id")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Player Profile — Doodle Relay" }] }),
+  head: () => ({
+    meta: [
+      { title: "Player Profile — Doodle Relay" },
+      { property: "og:title", content: "Player Profile — Doodle Relay" },
+      { property: "og:description", content: "View this player's doodles and game stats on Doodle Relay." },
+      { property: "og:type", content: "profile" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: PublicProfilePage,
 });
 
@@ -106,26 +116,41 @@ function PublicProfilePage() {
                 </div>
 
                 {user && user.id !== profile.id && (
-                  <button
-                    type="button"
-                    onClick={toggleFollow}
-                    disabled={followBusy}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                      profile.isFollowing
-                        ? "border border-ink/20 bg-white text-ink hover:bg-red-50 hover:text-red-700 hover:border-red-200"
-                        : "bg-ink text-paper hover:bg-ink/90"
-                    }`}
-                  >
-                    {profile.isFollowing ? (
-                      <>
-                        <UserCheck className="h-3.5 w-3.5" /> {profile.isFriend ? "Friends" : "Following"}
-                      </>
-                    ) : (
-                      <>
-                        <UserPlus className="h-3.5 w-3.5" /> Follow
-                      </>
-                    )}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={toggleFollow}
+                      disabled={followBusy}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
+                        profile.isFollowing
+                          ? "border border-ink/20 bg-white text-ink hover:bg-red-50 hover:text-red-700 hover:border-red-200"
+                          : "bg-ink text-paper hover:bg-ink/90"
+                      }`}
+                    >
+                      {profile.isFollowing ? (
+                        <>
+                          <UserCheck className="h-3.5 w-3.5" /> {profile.isFriend ? "Friends" : "Following"}
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="h-3.5 w-3.5" /> Follow
+                        </>
+                      )}
+                    </button>
+                    <ReportDialog
+                      targetType="user"
+                      targetId={profile.id}
+                      trigger={
+                        <button
+                          type="button"
+                          className="rounded-full border border-ink/15 p-2 text-ink/50 transition hover:border-berry/30 hover:text-berry"
+                          aria-label="Report user"
+                        >
+                          <Flag className="h-3.5 w-3.5" />
+                        </button>
+                      }
+                    />
+                  </div>
                 )}
               </div>
 

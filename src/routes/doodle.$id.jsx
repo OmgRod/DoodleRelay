@@ -1,16 +1,34 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Heart, Pause, Play, RotateCcw } from "lucide-react";
+import { Flag, Heart, Pause, Play, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import TopNav from "@/components/TopNav";
+import ReportDialog from "@/components/ReportDialog";
 import StrokeBoard from "@/components/game/StrokeBoard";
 import { sliceStrokesByPoints, totalStrokePoints } from "@/lib/relay/animateStrokes";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/doodle/$id")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Doodle Replay — Doodle Relay" }] }),
+  head: ({ loaderData }) => {
+    const d = loaderData?.doodle;
+    const title = d?.prompt ? `“${d.prompt}” — Doodle Relay` : "Doodle Replay — Doodle Relay";
+    const descParts = [];
+    if (d?.player_name) descParts.push(`Drawn by ${d.player_name}`);
+    if (d?.guess) descParts.push(`Guessed: “${d.guess}”`);
+    const description = descParts.join(" · ") || "Watch this doodle drawn live stroke-by-stroke on Doodle Relay.";
+    return {
+      meta: [
+        { title },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
+        { property: "og:type", content: "article" },
+        { name: "twitter:card", content: "summary_large_image" },
+      ],
+    };
+  },
   loader: async ({ params }) => {
     const showcase = await base44.entities.ShowcaseDoodle.get(params.id).catch(() => null);
     if (showcase && showcase.id) return { doodle: showcase };
@@ -77,6 +95,24 @@ function DoodleReplayPage() {
     }, 25);
     return () => clearInterval(id);
   }, [playing, speed, total]);
+
+  const reportDoodle = async () => {
+    if (!user || !doodle?.id) return;
+    const reason = window.prompt("Why are you reporting this doodle?");
+    if (!reason?.trim()) return;
+    const token =
+      window.localStorage.getItem("doodlerelay_session_token") || window.localStorage.getItem("token");
+    const res = await fetch("/api/base44/auth/report", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ targetType: "doodle", targetId: doodle.id, reason: reason.trim() }),
+    });
+    if (res.ok) toast.success("Report submitted. Thank you!");
+    else toast.error("Failed to submit report");
+  };
 
   if (!doodle) {
     return (
@@ -157,6 +193,7 @@ function DoodleReplayPage() {
                 <Heart className={`mr-1 h-3.5 w-3.5 ${likes.liked ? "fill-current" : ""}`} />
                 {likes.count}
               </Button>
+              {user && <ReportDialog targetType="doodle" targetId={doodle.id} />}
               {[0.5, 1, 2, 4].map((s) => (
                 <Button
                   key={s}
