@@ -57,6 +57,25 @@ function errorResponse(message, status = 400) {
   return json({ error: message }, status);
 }
 
+function getPublicOrigin(request) {
+  if (process.env.PUBLIC_URL) {
+    return process.env.PUBLIC_URL.replace(/\/+$/, "");
+  }
+  const url = new URL(request.url);
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim();
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+
+  const proto = forwardedProto || url.protocol.replace(":", "");
+  const host = forwardedHost || url.host;
+  return `${proto}://${host}`;
+}
+
 export const Route = createFileRoute("/api/base44/auth/$path")({
   server: {
     handlers: {
@@ -295,8 +314,8 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
               if (payload?.userId) linkUserId = payload.userId;
             } catch { /* ignore */ }
           }
-          const origin = `${url.protocol}//${url.host}`;
-          const callbackUrl = `${origin}/api/base44/auth/oauth-callback-${provider}`;
+          const publicOrigin = getPublicOrigin(request);
+          const callbackUrl = `${publicOrigin}/api/base44/auth/oauth-callback-${provider}`;
           const state = Buffer.from(JSON.stringify({ returnTo, linkUserId })).toString("base64url");
 
           if (provider === "google") {
@@ -351,11 +370,13 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
             if (parsed?.linkUserId) linkUserId = String(parsed.linkUserId);
           } catch { /* ignore */ }
 
+          const publicOrigin = getPublicOrigin(request);
+
           if (!code) {
-            return Response.redirect(`${url.origin}/login?error=${encodeURIComponent("OAuth sign-in was cancelled")}`, 302);
+            return Response.redirect(`${publicOrigin}/login?error=${encodeURIComponent("OAuth sign-in was cancelled")}`, 302);
           }
 
-          const callbackUrl = `${url.origin}/api/base44/auth/oauth-callback-${provider}`;
+          const callbackUrl = `${publicOrigin}/api/base44/auth/oauth-callback-${provider}`;
           let providerAccountId = "";
           let email = "";
           let fullName = "";
