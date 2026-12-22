@@ -1,4 +1,18 @@
 // shims/sdk/actor-runtime.js
+// Simple in-memory key/value storage shared across connections to one actor.
+class MapStorage {
+  constructor() {
+    this._map = new Map();
+  }
+  async get(key) {
+    return this._map.get(key);
+  }
+  async put(key, value) {
+    this._map.set(key, value);
+    return true;
+  }
+}
+
 function createConnId() {
   const webCrypto = globalThis.crypto;
   if (webCrypto && typeof webCrypto.randomUUID === "function") {
@@ -16,11 +30,11 @@ function createConnId() {
 }
 
 export class LocalActor {
-  constructor({ id, storage, getConnections, broadcast }) {
+  constructor({ id, getConnections, broadcast, storage }) {
     this.id = id;
-    this.storage = storage;
     this._getConnections = getConnections;
     this._broadcast = broadcast;
+    this.storage = storage || new MapStorage();
   }
 
   getConnections() {
@@ -32,21 +46,6 @@ export class LocalActor {
   }
 }
 
-function createMemoryStorage(namespace) {
-  const map = new Map();
-  return {
-    async get(key) {
-      return map.get(`${namespace}:${key}`);
-    },
-    async put(key, value) {
-      map.set(`${namespace}:${key}`, structuredClone(value));
-    },
-    async delete(key) {
-      map.delete(`${namespace}:${key}`);
-    },
-  };
-}
-
 export class ActorHost {
   constructor(ActorClass, namespace) {
     this.ActorClass = ActorClass;
@@ -54,64 +53,94 @@ export class ActorHost {
     this.instances = new Map();
   }
 
-  async getOrCreate(key = "default") {
-    let entry = this.instances.get(key);
+  async getOrCreate(instanceKey = "default") {
+    let entry = this.instances.get(instanceKey);
     if (entry) return entry;
 
+    const namespace = this.namespace;
     const sockets = new Map();
-    const storage = createMemoryStorage(`${this.namespace}:${key}`);
+    const storage = new MapStorage();
     const actor = new this.ActorClass({
-      id: key,
-      storage,
+      id: instanceKey,
       getConnections: () => Array.from(sockets.values()).map((s) => ({ id: s.id, send: (msg) => s._deliver(msg) })),
       broadcast: (msg) => {
         for (const socket of sockets.values()) {
           socket._deliver(msg);
         }
       },
+      storage,
     });
 
-    entry = { actor, sockets };
-    this.instances.set(key, entry);
+    // One actor instance serves every connection, so its message handlers run one
+    // at a time: two players submitting at the same moment must not both advance
+    // the phase or append the same bot page twice.
+    let chain = Promise.resolve();
+    const enqueue = (label, fn) => {
+      chain = chain.then(fn).catch((err) => {
+        console.error(`[actor:${namespace}] ${label} error:`, err);
+      });
+      return chain;
+    };
 
-    if (typeof actor.handleStart === "function") {
-      await actor.handleStart();
-    }
+    entry = { actor, sockets, enqueue };
+    this.instances.set(instanceKey, entry);
     return entry;
   }
 
-  async connect(key = "default") {
-    const entry = await this.getOrCreate(key);
+  /**
+   * Opens a connection to the actor instance `instanceKey` (never a connection
+   * id â€” the id is generated here). The handle returned carries `id`, `send`,
+   * `subscribe` and `close`.
+   */
+  async connect(instanceKey = "default") {
+    const entry = await this.getOrCreate(instanceKey);
+    const namespace = this.namespace;
     const connId = createConnId();
     const listeners = new Set();
+    // Messages sent before anyone subscribes (handleConnect's first snapshot)
+    // are held here and flushed on the first subscribe().
+    const mailbox = [];
+    let subscribed = false;
     let closed = false;
+
+    const connHandle = {
+      id: connId,
+      send: (msg) => socket._deliver(msg),
+    };
 
     const socket = {
       id: connId,
       _deliver(msg) {
         if (closed) return;
+        if (!subscribed) {
+          if (mailbox.length < 64) mailbox.push(msg);
+          return;
+        }
         for (const fn of listeners) fn(msg);
       },
       subscribe(fn) {
         listeners.add(fn);
+        if (!subscribed) {
+          subscribed = true;
+          const pending = mailbox.splice(0);
+          for (const msg of pending) {
+            if (closed) break;
+            for (const listener of listeners) listener(msg);
+          }
+        }
         return { unsubscribe: () => listeners.delete(fn) };
       },
       send(msg) {
         if (closed) return;
-        if (typeof entry.actor.handleMessage === "function") {
-          Promise.resolve(entry.actor.handleMessage({ id: connId }, msg)).catch((err) => {
-            console.error(`[actor:${this.namespace}] handleMessage error:`, err);
-          });
-        }
+        if (typeof entry.actor.handleMessage !== "function") return;
+        entry.enqueue("handleMessage", () => entry.actor.handleMessage(connHandle, msg));
       },
       close() {
         if (closed) return;
         closed = true;
         entry.sockets.delete(connId);
         if (typeof entry.actor.handleClose === "function") {
-          Promise.resolve(entry.actor.handleClose({ id: connId })).catch((err) => {
-            console.error(`[actor:${this.namespace}] handleClose error:`, err);
-          });
+          entry.enqueue("handleClose", () => entry.actor.handleClose(connHandle));
         }
       },
     };
@@ -119,77 +148,9 @@ export class ActorHost {
     entry.sockets.set(connId, socket);
 
     if (typeof entry.actor.handleConnect === "function") {
-      await entry.actor.handleConnect({
-        id: connId,
-        send: (msg) => socket._deliver(msg),
-      });
+      await entry.actor.handleConnect(connHandle);
     }
 
     return socket;
   }
-}
-
-export function createActorClient(host) {
-  const client = (key = "default") => {
-    let activeSocket = null;
-    const listeners = new Set();
-    let unsub = null;
-    let closed = false;
-
-    const ensureConnected = async () => {
-      if (closed) return null;
-      if (!activeSocket) {
-        try {
-          activeSocket = await host.connect(key);
-          if (closed) {
-            activeSocket.close();
-            activeSocket = null;
-            return null;
-          }
-          unsub = activeSocket.subscribe((msg) => {
-            for (const fn of listeners) fn(msg);
-          });
-        } catch (err) {
-          console.error(`[actor:${key}] connect error:`, err);
-          return null;
-        }
-      }
-      return activeSocket;
-    };
-
-    const handle = {
-      key,
-      async connect() {
-        await ensureConnected();
-        return handle;
-      },
-      subscribe(fn) {
-        listeners.add(fn);
-        ensureConnected();
-        return {
-          unsubscribe() {
-            listeners.delete(fn);
-          },
-        };
-      },
-      send(msg) {
-        if (closed) return;
-        ensureConnected().then((sock) => sock?.send(msg));
-      },
-      close() {
-        closed = true;
-        unsub?.unsubscribe();
-        activeSocket?.close();
-        activeSocket = null;
-      },
-    };
-
-    return handle;
-  };
-
-  client.connect = async (key = "default") => {
-    const handle = client(key);
-    return handle.connect();
-  };
-  return client;
 }

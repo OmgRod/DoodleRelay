@@ -31,16 +31,34 @@ const MIME_TYPES = {
 };
 
 function normalizeRoomCode(roomCode) {
-  if (typeof roomCode === "string" && roomCode.trim()) {
-    return roomCode.trim().toUpperCase();
-  }
-  return "DEFAULT";
+  const raw = typeof roomCode === "string" ? roomCode : "";
+  const clean = String(raw || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+  if (!clean) return "DEFAULT";
+  if (clean.length === 8) return `${clean.slice(0, 4)}-${clean.slice(4)}`;
+  return clean;
 }
 
-function bridgeWebSocketToActor(ws, actorConn) {
-  const unsub = actorConn.subscribe((msg) => {
-    if (ws.readyState === 1) ws.send(JSON.stringify(msg));
-  });
+function bridgeWebSocketToActor(ws, actorConn, roomCode) {
+  let gotInitialState = false;
+
+  const sendToWs = (msg) => {
+    if (!msg || typeof msg !== "object") return;
+    if (msg.type === "state") gotInitialState = true;
+    if (ws.readyState === 1) {
+      ws.send(JSON.stringify(msg));
+    }
+  };
+
+  const sub = actorConn.subscribe(sendToWs);
+
+  // If handleConnect already fired before subscribe() attached, ask for a fresh snapshot.
+  const fallbackTimer = setTimeout(() => {
+    if (!gotInitialState && ws.readyState === 1 && typeof actorConn.send === "function") {
+      actorConn.send({ type: "sync" });
+    }
+  }, 150);
 
   ws.on("message", (raw) => {
     let msg;
@@ -49,20 +67,26 @@ function bridgeWebSocketToActor(ws, actorConn) {
     } catch {
       return;
     }
-    actorConn.send(msg);
+    if (typeof actorConn.send === "function") {
+      actorConn.send(msg);
+    }
   });
 
   ws.on("close", () => {
-    if (typeof unsub === "function") {
-      unsub();
-    } else if (unsub && typeof unsub.unsubscribe === "function") {
-      unsub.unsubscribe();
+    clearTimeout(fallbackTimer);
+    if (typeof sub === "function") {
+      sub();
+    } else if (sub && typeof sub.unsubscribe === "function") {
+      sub.unsubscribe();
     }
-    actorConn.close();
+    if (typeof actorConn.close === "function") {
+      actorConn.close();
+    }
   });
 
   ws.on("error", (err) => {
-    console.error("[ws] error:", err);
+    clearTimeout(fallbackTimer);
+    console.error(`[ws:${roomCode || "room"}] error:`, err);
     ws.close();
   });
 }
@@ -110,27 +134,34 @@ function fetchResponseToNodeRes(res, fetchRes) {
 }
 
 const thisDir = path.dirname(fileURLToPath(import.meta.url));
-const clientDir = path.resolve(thisDir, "../client");
+const candidateDirs = [
+  path.resolve(thisDir, "../client"),
+  path.resolve(thisDir, "../public"),
+  path.resolve(thisDir, "../../public"),
+].filter((dir) => fs.existsSync(dir));
 
 function tryServeStatic(req, res) {
   if (req.method !== "GET" && req.method !== "HEAD") return false;
-  if (!fs.existsSync(clientDir)) return false;
+  if (candidateDirs.length === 0) return false;
 
   const reqUrl = new URL(req.url || "/", "http://localhost");
   const safePath = path.normalize(decodeURIComponent(reqUrl.pathname)).replace(/^(\.\.[/\\])+/, "");
-  const filePath = path.join(clientDir, safePath);
 
-  if (!filePath.startsWith(clientDir)) return false;
-  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return false;
-
-  const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, { "content-type": MIME_TYPES[ext] || "application/octet-stream" });
-  if (req.method === "HEAD") {
-    res.end();
-    return true;
+  for (const dir of candidateDirs) {
+    const filePath = path.join(dir, safePath);
+    if (filePath.startsWith(dir) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, { "content-type": MIME_TYPES[ext] || "application/octet-stream" });
+      if (req.method === "HEAD") {
+        res.end();
+        return true;
+      }
+      fs.createReadStream(filePath).pipe(res);
+      return true;
+    }
   }
-  fs.createReadStream(filePath).pipe(res);
-  return true;
+
+  return false;
 }
 
 const server = createServer(async (req, res) => {
@@ -162,10 +193,16 @@ server.on("upgrade", async (request, socket, head) => {
   try {
     if (pathname.startsWith("/api/actors/relay/")) {
       const roomCode = normalizeRoomCode(pathname.split("/").pop() || "DEFAULT");
-      const actorConn = await RelayRoom(roomCode).connect(`ws_${Date.now()}`);
-      wss.handleUpgrade(request, socket, head, (ws) => bridgeWebSocketToActor(ws, actorConn));
+      // All connections to the same room must share ONE actor instance.
+      // `connect()` uses instanceKey "default" within this room's host — never the
+      // per-connection id, which would give every window its own isolated actor.
+      const actorConn = await RelayRoom(roomCode).connect();
+      wss.handleUpgrade(request, socket, head, (ws) =>
+        bridgeWebSocketToActor(ws, actorConn, roomCode)
+      );
     } else if (pathname.startsWith("/api/actors/matchmaker/")) {
-      const actorConn = await Matchmaker.connect(`ws_${Date.now()}`);
+      const matchKey = normalizeRoomCode(pathname.split("/").pop() || "default");
+      const actorConn = await Matchmaker.connect(matchKey);
       wss.handleUpgrade(request, socket, head, (ws) => bridgeWebSocketToActor(ws, actorConn));
     } else {
       socket.destroy();

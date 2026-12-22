@@ -2,10 +2,9 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, Copy } from "lucide-react";
 import AccountLink from "@/components/AccountLink";
-import PlayerChips from "./PlayerChips";
 import RoomQr from "./RoomQr";
 
-export default function GameShell({ code, state, phase, children }) {
+export default function GameShell({ code, phase, children }) {
   const [copied, setCopied] = useState(false);
 
   const copyLink = async () => {
@@ -31,6 +30,7 @@ export default function GameShell({ code, state, phase, children }) {
               stroke="#FFCE48"
               strokeWidth="2.6"
               strokeLinecap="round"
+              strokeLinejoin="round"
             >
               <path d="M4 16c3-6 5 4 8-2s5 2 8-4" />
             </svg>
@@ -47,7 +47,6 @@ export default function GameShell({ code, state, phase, children }) {
         )}
 
         <div className="ml-auto flex min-w-0 items-center gap-2">
-          <PlayerChips seats={state.seats} />
           <RoomQr code={code} />
           <button
             onClick={copyLink}

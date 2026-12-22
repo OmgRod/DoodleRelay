@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Compass, Menu, X } from "lucide-react";
-import AccountLink from "@/components/AccountLink";
+import { Menu, Search, X } from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
+import UserAvatar from "@/components/account/UserAvatar";
 
 export default function TopNav() {
   const [open, setOpen] = useState(false);
+  const { user } = useAuth();
 
   return (
     <header className="sticky top-0 z-40 border-b border-ink/10 bg-white/85 backdrop-blur">
@@ -19,13 +21,20 @@ export default function TopNav() {
         </Link>
 
         <nav className="hidden items-center gap-5 sm:flex">
-          <Link to="/explore" className="inline-flex items-center gap-1.5 text-sm font-medium text-ink/70 transition hover:text-ink">
-            <Compass className="h-4 w-4" /> Explore
+          <Link
+            to="/explore"
+            onClick={() => setOpen(false)}
+            className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:border-ink/35 hover:text-ink"
+          >
+            <Search className="h-3.5 w-3.5" /> Explore
           </Link>
-          <a href="/#how" className="text-sm font-medium text-ink/70 transition hover:text-ink">
-            How it works
-          </a>
-          <AccountLink />
+          <Link
+            to="/account"
+            className={`grid place-items-center rounded-full shrink-0 transition ${user?.profileImage ? "border border-ink/15 bg-white" : "bg-grape text-white"}`}
+            aria-label="Your account"
+          >
+            <UserAvatar profileImage={user?.profileImage} name={user?.full_name || user?.email} size={7} className="h-9 w-9" />
+          </Link>
         </nav>
 
         <button
@@ -46,17 +55,16 @@ export default function TopNav() {
               onClick={() => setOpen(false)}
               className="inline-flex items-center gap-2 text-sm font-medium text-ink/80"
             >
-              <Compass className="h-4 w-4" /> Explore Doodles
+              Explore Doodles
             </Link>
-            <a
-              href="/#how"
-              onClick={() => setOpen(false)}
-              className="text-sm font-medium text-ink/80"
-            >
-              How it works
-            </a>
             <div onClick={() => setOpen(false)}>
-              <AccountLink />
+              <Link
+                to="/account"
+                className={`inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:border-ink/35 hover:text-ink`}
+              >
+                <UserAvatar profileImage={user?.profileImage} name={user?.full_name || user?.email} size={5} className="h-5 w-5" />
+                Your account
+              </Link>
             </div>
           </div>
         </div>

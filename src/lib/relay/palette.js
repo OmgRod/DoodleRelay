@@ -51,7 +51,7 @@ export function paintStrokes(ctx, strokes, w, h, ar) {
   ctx.lineJoin = "round";
   for (const stroke of strokes || []) {
     if (!stroke || !Array.isArray(stroke.p) || stroke.p.length < 2) continue;
-    ctx.strokeStyle = PALETTE[stroke.c] || PALETTE[0];
+    ctx.strokeStyle = strokeColor(stroke);
     ctx.fillStyle = ctx.strokeStyle;
     ctx.lineWidth = strokeWidth(stroke.s, box.w);
     if (stroke.p.length === 2) {
@@ -67,4 +67,10 @@ export function paintStrokes(ctx, strokes, w, h, ar) {
     }
     ctx.stroke();
   }
+}
+
+/** Resolve the colour for a stroke: a custom hex overrides the palette index. */
+export function strokeColor(stroke) {
+  if (stroke && typeof stroke.hex === "string" && stroke.hex) return stroke.hex;
+  return PALETTE[stroke == null ? 0 : stroke.c] || PALETTE[0];
 }

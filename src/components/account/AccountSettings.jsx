@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, KeyRound, Link2, Lock, Moon, Shield, Sun, Unlink } from "lucide-react";
+import { ExternalLink, KeyRound, Link2, Lock, Moon, Shield, Sun, Unlink, Image, ImageOff, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
+import UserAvatar from "@/components/account/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,9 +24,47 @@ export default function AccountSettings() {
   const { user, refresh } = useAuth();
   const [fullName, setFullName] = useState(user?.full_name || "");
   const [bio, setBio] = useState(user?.bio || "");
+  const [profileImage, setProfileImage] = useState(user?.profileImage || "");
   const [isProfilePublic, setIsProfilePublic] = useState(user?.isProfilePublic ?? true);
   const [showDoodles, setShowDoodles] = useState(user?.showDoodles ?? true);
   const [showStats, setShowStats] = useState(user?.showStats ?? true);
+
+  const fileInputRef = useRef(null);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const handleFile = (file) => {
+    if (!file || !file.type.startsWith("image/")) {
+      toast.error("Please select a valid image file");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image file must be under 5MB");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      setProfileImage(e.target.result);
+      toast.success("Profile picture loaded! Click 'Save settings' below to apply.");
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files?.[0]) {
+      handleFile(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = () => {
+    setIsDragging(false);
+  };
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -58,6 +97,7 @@ export default function AccountSettings() {
         body: JSON.stringify({
           full_name: fullName,
           bio,
+          profileImage,
           isProfilePublic,
           showDoodles,
           showStats,
@@ -132,6 +172,76 @@ export default function AccountSettings() {
             View public profile <ExternalLink className="ml-1.5 h-3.5 w-3.5" />
           </Link>
         </Button>
+      </div>
+
+      <div
+        className={`space-y-3 rounded-xl border p-4 transition ${isDragging ? "border-grape bg-grape/5" : "border-border bg-muted/40"}`}
+        onDrop={handleDrop}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <Image className="h-3.5 w-3.5" /> Profile picture
+          </div>
+          {profileImage && (
+            <button
+              type="button"
+              onClick={() => setProfileImage("")}
+              className="inline-flex items-center gap-1 text-[0.65rem] text-berry hover:underline"
+            >
+              <X className="h-3 w-3" /> Remove picture
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
+            accept="image/*"
+            className="hidden"
+          />
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            className="group relative flex h-16 w-16 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-border bg-ink/5 transition hover:border-grape hover:bg-grape/10"
+            title="Click or drag & drop image to upload"
+          >
+            {profileImage ? (
+              <img src={profileImage} alt="Profile" className="h-full w-full object-cover" />
+            ) : (
+              <UserAvatar profileImage={null} name={user.full_name || user.email || "You"} size={7} className="h-16 w-16" />
+            )}
+            <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100">
+              <Upload className="h-5 w-5 text-white" />
+            </div>
+          </div>
+          <div className="flex-1 space-y-2 min-w-[200px]">
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs rounded-full"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="mr-1.5 h-3.5 w-3.5" /> Upload from PC
+              </Button>
+              <span className="text-[0.65rem] text-muted-foreground">or drag &amp; drop image here</span>
+            </div>
+            <div>
+              <Label htmlFor="profile-image-url" className="text-xs font-normal">Or paste image URL</Label>
+              <Input
+                id="profile-image-url"
+                type="text"
+                value={profileImage}
+                onChange={(e) => setProfileImage(e.target.value)}
+                placeholder="https://example.com/avatar.png"
+                className="h-8 text-xs mt-1"
+              />
+            </div>
+          </div>
+        </div>
       </div>
 
       <form onSubmit={saveProfile} className="space-y-4">

@@ -7,12 +7,14 @@ import WaitingPanel from "./WaitingPanel";
 
 export default function GuessPhase({ state, assignment, send }) {
   const [text, setText] = useState("");
-  const done = !!assignment?.done;
+  const [submitted, setSubmitted] = useState(false);
+  const done = !!assignment?.done || submitted;
 
   const submit = (event) => {
     event.preventDefault();
     const clean = text.replace(/\s+/g, " ").trim();
     if (!clean) return;
+    setSubmitted(true);
     send({ type: "submit_guess", text: clean, turn: state.turn });
   };
 

@@ -8,6 +8,7 @@ import TopNav from "@/components/TopNav";
 import ReportDialog from "@/components/ReportDialog";
 import StrokeBoard from "@/components/game/StrokeBoard";
 import { sliceStrokesByPoints, totalStrokePoints } from "@/lib/relay/animateStrokes";
+import { can } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/doodle/$id")({
@@ -30,16 +31,21 @@ export const Route = createFileRoute("/doodle/$id")({
     };
   },
   loader: async ({ params }) => {
+    let viewer;
+    try { viewer = await base44.auth.me().catch(() => null); } catch { /* viewer stays null */ }
+    const isAdmin = !!viewer && (viewer.role === "admin" || Array.isArray(viewer.permissions) && viewer.permissions.includes("admin_panel"));
+
     const showcase = await base44.entities.ShowcaseDoodle.get(params.id).catch(() => null);
-    if (showcase && showcase.id) return { doodle: showcase };
+    if (showcase && showcase.id) return { doodle: showcase, takenDown: false };
     const regular = await base44.entities.Doodle.get(params.id).catch(() => null);
-    return { doodle: regular || null };
+    if (regular && regular.hidden && !isAdmin) return { doodle: null, takenDown: true };
+    return { doodle: regular || null, takenDown: false };
   },
   component: DoodleReplayPage,
 });
 
 function DoodleReplayPage() {
-  const { doodle } = Route.useLoaderData();
+  const { doodle, takenDown } = Route.useLoaderData();
   const { user } = useAuth();
   const total = totalStrokePoints(doodle?.strokes || []);
   const [pointLimit, setPointLimit] = useState(total);
@@ -95,6 +101,20 @@ function DoodleReplayPage() {
     }, 25);
     return () => clearInterval(id);
   }, [playing, speed, total]);
+
+  if (takenDown) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-background px-4">
+        <div className="text-center">
+          <p className="font-display text-xl font-bold text-ink">This doodle has been taken down</p>
+          <p className="mt-2 text-sm text-ink/55">It was removed by an admin and is no longer visible.</p>
+          <Link to="/" className="mt-4 inline-block text-sm text-berry hover:underline">
+            Back to home
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const reportDoodle = async () => {
     if (!user || !doodle?.id) return;

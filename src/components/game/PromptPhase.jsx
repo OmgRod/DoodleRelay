@@ -9,12 +9,14 @@ import { randomSuggestion } from "@/lib/relay/prompts";
 
 export default function PromptPhase({ state, assignment, send }) {
   const [text, setText] = useState("");
-  const done = !!assignment?.done;
+  const [submitted, setSubmitted] = useState(false);
+  const done = !!assignment?.done || submitted;
 
   const submit = (event) => {
     event.preventDefault();
     const clean = text.replace(/\s+/g, " ").trim();
     if (!clean) return;
+    setSubmitted(true);
     send({ type: "prompt", text: clean });
   };
 

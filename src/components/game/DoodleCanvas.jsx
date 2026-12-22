@@ -50,12 +50,12 @@ export default function DoodleCanvas({ strokes, onChange, color, size, disabled,
     ];
   };
 
-  const segment = (from, to, c, s) => {
+  const segment = (from, to, c, s, hex) => {
     const canvas = canvasRef.current;
     const d = dims.current;
     const ctx = canvas.getContext("2d");
-    ctx.strokeStyle = PALETTE[c];
-    ctx.fillStyle = PALETTE[c];
+    ctx.strokeStyle = typeof c === "string" ? c : PALETTE[c];
+    ctx.fillStyle = ctx.strokeStyle;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.lineWidth = strokeWidth(s, d.w);
@@ -74,8 +74,10 @@ export default function DoodleCanvas({ strokes, onChange, color, size, disabled,
       /* capture is a nicety; drawing still works without it */
     }
     const p = point(event);
-    live.current = { c: color, s: size, p: [p[0], p[1]] };
-    segment(p, [p[0] + 0.0006, p[1] + 0.0006], color, size);
+    const strokeColor = typeof color === "string" ? color : undefined;
+    const strokeIndex = typeof color === "string" ? -1 : color;
+    live.current = { c: strokeIndex, s: size, p: [p[0], p[1]], ...(strokeColor ? { hex: strokeColor } : {}) };
+    segment(p, [p[0] + 0.0006, p[1] + 0.0006], color, size, strokeColor);
   };
 
   const move = (event) => {
@@ -87,7 +89,7 @@ export default function DoodleCanvas({ strokes, onChange, color, size, disabled,
     if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.0035) return;
     if (n > 3000) return;
     stroke.p.push(p[0], p[1]);
-    segment(last, p, stroke.c, stroke.s);
+    segment(last, p, stroke.c, stroke.s, stroke.hex);
   };
 
   const end = () => {

@@ -82,6 +82,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
               email: user.email,
               full_name: user.full_name,
               bio: user.bio || "",
+              profileImage: user.profileImage || "",
               isProfilePublic: user.isProfilePublic ?? true,
               showDoodles: user.showDoodles ?? true,
               showStats: user.showStats ?? true,
@@ -108,24 +109,26 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           const q = (url.searchParams.get("q") || "").trim().toLowerCase();
           const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10) || 0);
           const limit = Math.min(30, Math.max(1, parseInt(url.searchParams.get("limit") || "30", 10) || 30));
+          const showHidden = url.searchParams.get("show_hidden") === "1";
           const db = await getPrisma();
-          const raw = await db.Doodle.findMany({
-            orderBy: { created_date: "desc" },
-            skip: q ? 0 : offset,
-            take: q ? 120 : limit + 1,
-          });
-          const filtered = q
-            ? raw
-                .filter(
-                  (d) =>
-                    (d.prompt || "").toLowerCase().includes(q) ||
-                    (d.player_name || "").toLowerCase().includes(q),
-                )
-                .slice(offset, offset + limit + 1)
-            : raw;
-          const hasMore = filtered.length > limit;
-          const pageItems = filtered.slice(0, limit);
-          const ids = pageItems.map((d) => d.id);
+          const user = await getSessionUser(request);
+          const where = {};
+          if (!showHidden && (!user || user.role !== "admin")) {
+            where.hidden = false;
+          }
+          const raw = await db.Doodle.findMany({ where, orderBy: { created_date: "desc" }, take: 200 });
+          let filtered = raw;
+          if (q) {
+            filtered = raw.filter(
+              (d) =>
+                (d.prompt || "").toLowerCase().includes(q) ||
+                (d.player_name || "").toLowerCase().includes(q),
+            );
+          }
+          const pageItems = filtered.slice(offset, offset + limit + 1);
+          const hasMore = pageItems.length > limit;
+          const shown = pageItems.slice(0, limit);
+          const ids = shown.map((d) => d.id);
           const likes = ids.length
             ? await db.DoodleLike.findMany({ where: { doodleId: { in: ids } } })
             : [];
@@ -137,7 +140,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           }
           return json({
             hasMore,
-            doodles: pageItems.map((d) => ({
+            doodles: shown.map((d) => ({
               ...d,
               strokes:
                 typeof d.strokes === "string"
@@ -600,11 +603,12 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           const data = {};
           if (typeof body.full_name === "string") data.full_name = body.full_name.trim().slice(0, 60);
           if (typeof body.bio === "string") data.bio = body.bio.trim().slice(0, 300);
+          if (typeof body.profileImage === "string") data.profileImage = body.profileImage.slice(0, 100000);
           if (typeof body.isProfilePublic === "boolean") data.isProfilePublic = body.isProfilePublic;
           if (typeof body.showDoodles === "boolean") data.showDoodles = body.showDoodles;
           if (typeof body.showStats === "boolean") data.showStats = body.showStats;
           const updated = await db.User.update({ where: { id: user.id }, data });
-          return json({ ok: true, user: { id: updated.id, full_name: updated.full_name, bio: updated.bio } });
+          return json({ ok: true, user: { id: updated.id, full_name: updated.full_name, bio: updated.bio, profileImage: updated.profileImage } });
         }
 
         // ── Change password ──

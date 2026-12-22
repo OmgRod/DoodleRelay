@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Flag, Lock, User, UserCheck, UserPlus } from "lucide-react";
+import { Flag, Lock, UserCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import TopNav from "@/components/TopNav";
 import ReportDialog from "@/components/ReportDialog";
 import DoodleTile from "@/components/account/DoodleTile";
+import UserAvatar from "@/components/account/UserAvatar";
 import { useAuth } from "@/lib/AuthContext";
 
 export const Route = createFileRoute("/u/$id")({
@@ -96,7 +97,12 @@ function PublicProfilePage() {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <div className="relative flex h-14 w-14 items-center justify-center rounded-full bg-ink/10 text-ink">
-                    <User className="h-7 w-7" />
+                    <UserAvatar
+                      profileImage={profile.profileImage}
+                      name={profile.full_name}
+                      size={14}
+                      className="h-14 w-14"
+                    />
                     <span
                       title={profile.isOnline ? "Online" : "Offline"}
                       className={`absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white ${
@@ -182,7 +188,17 @@ function PublicProfilePage() {
                 ) : (
                   <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                     {profile.doodles.map((doodle) => (
-                      <DoodleTile key={doodle.id} doodle={doodle} />
+                      <DoodleTile
+                        key={doodle.id}
+                        doodle={doodle}
+                        onDeleted={() =>
+                          setProfile((prev) =>
+                            prev
+                              ? { ...prev, doodles: prev.doodles.filter((d) => d.id !== doodle.id) }
+                              : prev
+                          )
+                        }
+                      />
                     ))}
                   </div>
                 )}

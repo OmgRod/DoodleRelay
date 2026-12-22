@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Download, LogOut, ShieldCheck, Trash2 } from "lucide-react";
+import { createFileRoute, Link, useRouter, useSearch } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { Download, LogOut, ShieldCheck, Trash2, User, Settings } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import TopNav from "@/components/TopNav";
@@ -9,28 +10,51 @@ import DoodleTile from "@/components/account/DoodleTile";
 import AccountSettings from "@/components/account/AccountSettings";
 import { downloadDoodleSheet } from "@/lib/relay/exportDoodle";
 import { can } from "@/lib/permissions";
+import { listMyDoodles, deleteDoodle, deleteMyAccount } from "@/lib/server-fns";
+import { toast } from "sonner";
 
 const asItems = (page) => (Array.isArray(page) ? page : page?.items || []);
 
 export const Route = createFileRoute("/_authed/account")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Your doodles — Doodle Relay" }] }),
-  loader: async () => {
-    const [doodles, games] = await Promise.all([
-      base44.entities.Doodle.list("-created_date", 60),
-      base44.entities.GameRecord.list("-created_date", 60),
-    ]);
-    return { doodles: asItems(doodles), games: asItems(games) };
+  head: () => ({ meta: [{ title: "Your account — Doodle Relay" }] }),
+  loader: async ({ context }) => {
+    let page = 1;
+    let pageSize = 24;
+    try {
+      const url = context.request?.url ? new URL(context.request.url) : null;
+      if (url) {
+        page = Number(url.searchParams.get("page")) || 1;
+        pageSize = Number(url.searchParams.get("pageSize")) || 24;
+      }
+    } catch {
+      // context.request unavailable in browser loaders; fall back to defaults
+    }
+    const result = await listMyDoodles({ data: { page, pageSize } });
+    const [games] = await Promise.all([base44.entities.GameRecord.list("-created_date", 60)]);
+    return {
+      doodles: result.doodles,
+      total: result.total,
+      page: result.page,
+      pageSize: result.pageSize,
+      hasMore: result.hasMore,
+      games: asItems(games),
+    };
   },
   component: AccountPage,
 });
 
 function AccountPage() {
-  const { doodles, games } = Route.useLoaderData();
+  const { doodles, total, page, pageSize, hasMore, games } = Route.useLoaderData();
   const { user, logout } = useAuth();
   const router = useRouter();
+  const search = useSearch({ strict: false });
+  const [tab, setTab] = useState(search?.tab || "doodles");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const deleteDoodleFn = useServerFn(deleteDoodle);
+  const deleteAccountFn = useServerFn(deleteMyAccount);
 
   const rounds = games.reduce((sum, game) => sum + (Number(game.rounds) || 0), 0);
   const lastPlayed = games[0]?.created_date
@@ -40,6 +64,16 @@ function AccountPage() {
         year: "numeric",
       })
     : "—";
+
+  const totalCount = Number(total || 0);
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const from = totalCount === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, totalCount);
+
+  const deleteOne = async (doodleId) => {
+    const result = await deleteDoodleFn({ data: { doodleId } }).catch(() => null);
+    if (result?.ok) await router.invalidate();
+  };
 
   const removeAll = async () => {
     if (!user) return;
@@ -53,21 +87,48 @@ function AccountPage() {
     await router.invalidate();
   };
 
+  const deleteAccount = async () => {
+    if (
+      !window.confirm(
+        "Delete your account? This removes your doodles, games, and profile, and can't be undone."
+      )
+    ) {
+      return;
+    }
+    setDeletingAccount(true);
+    const result = await deleteAccountFn({ data: {} }).catch(() => null);
+    setDeletingAccount(false);
+    if (result?.ok) {
+      await logout();
+      window.location.replace("/");
+    } else {
+      toast.error("Couldn't delete your account. Try again.");
+    }
+  };
+
+  const updateSearch = (patch) => {
+    router.navigate({
+      to: ".",
+      search: (prev) => ({ ...prev, ...patch }),
+    });
+  };
+
+  const setPage = (next) => {
+    const clamped = Math.min(totalPages, Math.max(1, next));
+    updateSearch({ page: clamped });
+  };
+
+  const goToTab = (next) => {
+    setTab(next);
+    updateSearch({ tab: next });
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <TopNav />
       <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
-        <div className="flex flex-wrap items-center justify-end gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            {user?.id && (
-              <Link
-                to="/u/$id"
-                params={{ id: user.id }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:border-ink/35 hover:text-ink"
-              >
-                Public profile
-              </Link>
-            )}
             {can(user, "admin_panel") && (
               <Link
                 to="/admin"
@@ -89,81 +150,159 @@ function AccountPage() {
         </div>
 
         <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-          Your doodle drawer
+          Your account
         </h1>
-        <p className="mt-2 text-sm text-ink/55">
-          Everything you have drawn while signed in, and nothing else. Anonymous players and bots
-          are never tracked.
-        </p>
 
-        <div className="mt-6">
-          <StatsGrid
-            items={[
-              { label: "Games played", value: games.length },
-              { label: "Rounds passed", value: rounds },
-              { label: "Doodles drawn", value: doodles.length },
-              { label: "Last played", value: lastPlayed },
-            ]}
-          />
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="mt-6 flex gap-2 border-b border-ink/10 pb-2">
           <button
-            onClick={() => downloadDoodleSheet(doodles)}
-            disabled={!doodles.length}
-            className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-semibold text-paper transition hover:bg-ink/90 disabled:opacity-40"
+            onClick={() => goToTab("doodles")}
+            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+              tab === "doodles"
+                ? "border-ink bg-ink text-paper"
+                : "border-transparent text-ink/60 hover:bg-ink/5"
+            }`}
           >
-            <Download className="h-3.5 w-3.5" /> Download all doodles
+            <User className="h-3.5 w-3.5" /> Your doodles
           </button>
-          {confirming ? (
-            <div className="flex items-center gap-2 rounded-full border border-berry/30 bg-berry/5 px-3 py-1.5">
-              <span className="text-xs font-semibold text-ink">Delete all your data?</span>
-              <button
-                onClick={removeAll}
-                disabled={busy}
-                className="rounded-full bg-berry px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
-              >
-                {busy ? "Deleting…" : "Yes, delete"}
-              </button>
-              <button
-                onClick={() => setConfirming(false)}
-                className="text-xs font-semibold text-ink/50 hover:text-ink"
-              >
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <button
-              onClick={() => setConfirming(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-white px-4 py-2 text-xs font-semibold text-ink/60 transition hover:border-berry/40 hover:text-berry"
-            >
-              <Trash2 className="h-3.5 w-3.5" /> Delete my data
-            </button>
-          )}
+          <button
+            onClick={() => goToTab("settings")}
+            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+              tab === "settings"
+                ? "border-ink bg-ink text-paper"
+                : "border-transparent text-ink/60 hover:bg-ink/5"
+            }`}
+          >
+            <Settings className="h-3.5 w-3.5" /> Account settings
+          </button>
         </div>
 
-        <h2 className="mt-8 font-display text-lg font-semibold text-ink">Your doodles</h2>
-        {doodles.length === 0 ? (
-          <div className="mt-3 rounded-2xl border border-dashed border-ink/15 bg-white/60 px-5 py-10 text-center">
-            <p className="font-display text-base font-semibold text-ink">Nothing in the drawer yet</p>
-            <p className="mt-1 text-sm text-ink/50">
-              Play a game while signed in and every doodle you draw lands here.
+        {tab === "doodles" ? (
+          <>
+            <p className="mt-2 text-sm text-ink/55">
+              Everything you have drawn while signed in, and nothing else.
             </p>
-          </div>
+
+            <div className="mt-6">
+              <StatsGrid
+                items={[
+                  { label: "Games played", value: games.length },
+                  { label: "Rounds passed", value: rounds },
+                  { label: "Doodles drawn", value: doodles.length },
+                  { label: "Last played", value: lastPlayed },
+                ]}
+              />
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => downloadDoodleSheet(doodles)}
+                disabled={!doodles.length}
+                className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-semibold text-paper transition hover:bg-ink/90 disabled:opacity-40"
+              >
+                <Download className="h-3.5 w-3.5" /> Download all doodles
+              </button>
+              {confirming ? (
+                <div className="flex items-center gap-2 rounded-full border border-berry/30 bg-berry/5 px-3 py-1.5">
+                  <span className="text-xs font-semibold text-ink">Delete all your doodles?</span>
+                  <button
+                    onClick={removeAll}
+                    disabled={busy}
+                    className="rounded-full bg-berry px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    {busy ? "Deleting…" : "Yes, delete"}
+                  </button>
+                  <button
+                    onClick={() => setConfirming(false)}
+                    className="text-xs font-semibold text-ink/50 hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirming(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-white px-4 py-2 text-xs font-semibold text-ink/60 transition hover:border-berry/40 hover:text-berry"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete my doodles
+                </button>
+              )}
+            </div>
+
+            <h2 className="mt-8 font-display text-lg font-semibold text-ink">Your doodles</h2>
+            {doodles.length === 0 ? (
+              <div className="mt-3 rounded-2xl border border-dashed border-ink/15 bg-white/60 px-5 py-10 text-center">
+                <p className="font-display text-base font-semibold text-ink">Nothing in the drawer yet</p>
+                <p className="mt-1 text-sm text-ink/50">
+                  Play a game while signed in and every doodle you draw lands here.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {doodles.map((doodle) => (
+                  <DoodleTile key={doodle.id} doodle={doodle} onDeleted={() => router.invalidate()} />
+                ))}
+              </div>
+            )}
+
+            <div className="mt-8 flex items-center justify-between gap-4">
+              <p className="text-sm text-ink/50">
+                Showing {from} to {to} of {totalCount} doodles
+              </p>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setPage(page - 1)}
+                  disabled={page <= 1}
+                  className="h-8 rounded-l-none px-3 text-xs disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <span className="px-2 text-xs text-ink/50">
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  onClick={() => setPage(page + 1)}
+                  disabled={!hasMore || page >= totalPages}
+                  className="h-8 rounded-r-none px-3 text-xs disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
         ) : (
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {doodles.map((doodle) => (
-              <DoodleTile key={doodle.id} doodle={doodle} />
-            ))}
+          <AccountSettings />
+        )}
+
+        {tab === "doodles" && (
+          <div className="mt-10 rounded-2xl border border-berry/50 bg-berry/10 p-5">
+            <h3 className="font-semibold text-ink">Delete your account</h3>
+            <p className="mt-1 text-sm text-ink/60">
+              This permanently removes your profile, doodles, and game history and signs you out.
+            </p>
+            <button
+              onClick={deleteAccount}
+              disabled={deletingAccount}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-berry/50 bg-white px-4 py-2 text-xs font-semibold text-berry transition hover:bg-berry hover:text-white disabled:opacity-50"
+            >
+              {deletingAccount ? (
+                "Deleting…"
+              ) : (
+                <>
+                  <Trash2 className="h-3.5 w-3.5" /> Delete my account
+                </>
+              )}
+            </button>
           </div>
         )}
 
-        <AccountSettings />
-
         <footer className="mt-10 flex items-center justify-center gap-4 text-xs text-ink/45">
-          <Link to="/terms" className="hover:text-ink hover:underline">Terms of Service</Link>
+          <Link to="/terms" className="hover:text-ink hover:underline">
+            Terms of Service
+          </Link>
           <span>·</span>
-          <Link to="/privacy" className="hover:text-ink hover:underline">Privacy Policy</Link>
+          <Link to="/privacy" className="hover:text-ink hover:underline">
+            Privacy Policy
+          </Link>
         </footer>
       </div>
     </div>

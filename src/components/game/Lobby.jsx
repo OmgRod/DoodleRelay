@@ -1,7 +1,7 @@
 // src/components/game/Lobby.jsx
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Bot, Check, Copy, Crown, Plus, X } from "lucide-react";
+import { Bot, Check, Crown, Plus, X } from "lucide-react";
 import { TONES } from "@/lib/relay/tones";
 
 const DRAW_TIMES = [60, 90, 120];
@@ -12,7 +12,6 @@ const MODES = [
 ];
 
 export default function Lobby({ code, state, send }) {
-  const [copied, setCopied] = useState(false);
   const settings = state?.settings || {
     drawSeconds: 60,
     guessSeconds: 45,
@@ -23,38 +22,20 @@ export default function Lobby({ code, state, send }) {
   const host = seats.find((seat) => seat.seat === state?.hostSeat);
   const canStart = seats.length >= 2;
 
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/room/${code}`);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setCopied(false);
-    }
-  };
-
   return (
     <div className="grid h-full content-start gap-4 overflow-y-auto pb-2 lg:grid-cols-[1.35fr_1fr]">
       <section className="rounded-3xl border border-ink/10 bg-white p-6 card-lift">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-ink/40">
           Room code
         </p>
-        <button onClick={copyLink} className="mt-2 flex items-baseline gap-3 text-left">
+        <div className="mt-2 flex items-baseline gap-3 text-left">
           <span className="font-mono text-4xl font-semibold tracking-[0.08em] text-ink sm:text-5xl">
             {code}
           </span>
-          {copied ? (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-minty">
-              <Check className="h-3.5 w-3.5" /> Link copied
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-ink/40">
-              <Copy className="h-3.5 w-3.5" /> Copy invite link
-            </span>
-          )}
-        </button>
+        </div>
         <p className="mt-2 text-sm text-ink/50">
-          Share it however you like — everyone plays in the same room.
+          Share it however you like — everyone plays in the same room. The invite link is also in
+          the top bar.
         </p>
 
         <div className="mt-6 space-y-1.5">

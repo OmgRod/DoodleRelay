@@ -446,8 +446,8 @@ export const RETRO_CLIENT = `
       var you = state.you;
 
       if (!you) {
-        statusText = "That seat is gone";
-        subText = "Reload to join again.";
+        statusText = "What should we call you?";
+        subText = "Type a name below to join the room.";
       } else if (!you.name) {
         statusText = "What should we call you?";
         subText = "Type a name below.";
@@ -582,9 +582,16 @@ export const RETRO_CLIENT = `
     }
 
     if (!you) {
-      box.innerHTML = '<div class="pad"><div class="label">This seat is gone</div>'
-        + '<button id="reloadBtn" class="btn">Reload</button></div>';
-      bind("reloadBtn", "click", function () { window.location.reload(); });
+      box.innerHTML = '<div class="pad"><div class="label">Your name</div>'
+        + '<input id="nameInput" class="field" type="text" maxlength="16" value="' + esc(name) + '" />'
+        + '<button id="nameBtn" class="btn">Join the game</button></div>';
+      bind("nameBtn", "click", function () {
+        var node = el("nameInput");
+        var value = node ? node.value : "";
+        if (!value) return;
+        name = value;
+        send({ type: "join", name: name });
+      });
       return;
     }
 

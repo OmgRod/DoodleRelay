@@ -17,6 +17,7 @@ model User {
   passwordHash  String?
   full_name     String?
   bio           String?
+  profileImage  String?
   isProfilePublic Boolean @default(true)
   showDoodles   Boolean  @default(true)
   showStats     Boolean  @default(true)
@@ -94,10 +95,15 @@ model Report {
   targetId   String
   reason     String
   reporterId String?
-  status     String   @default("open") // "open" | "resolved" | "dismissed"
+  status     String   @default("open") // "open" | "resolved" | "dismissed" | "archived"
+  action     String?  // "takedown" | "dismiss" | "restore" | "delete"
   created_at DateTime @default(now())
+  archived_at DateTime?
+  expires_at DateTime?
+  snapshot   Json?
 
   @@index([status, created_at])
+  @@index([targetType, targetId])
 }
 
 model UserEmail {
@@ -197,6 +203,7 @@ model Doodle {
   turn          Int?
   created_date  DateTime @default(now())
   created_by_id String?
+  hidden        Boolean  @default(false)
 
   created_by    User?    @relation(fields: [created_by_id], references: [id], onDelete: SetNull)
 

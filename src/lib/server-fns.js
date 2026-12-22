@@ -1,9 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
-import { OWNER_EMAIL, PERMISSION_IDS, can } from "@/lib/permissions";
+import { OWNER_EMAIL, PERMISSION_IDS, can, isAdmin, isOwner } from "@/lib/permissions";
 
 const AR = 4 / 3;
+const ARCHIVE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 const STROKE_SCHEMA = {
   type: "object",
@@ -43,8 +44,8 @@ function unit(value) {
 function toStrokes(raw) {
   const paths = Array.isArray(raw?.paths) ? raw.paths : [];
   const out = [];
-  let budget = 900;
-  for (const path of paths.slice(0, 40)) {
+  let budget = 400;
+  for (const path of paths.slice(0, 20)) {
     if (budget <= 0) break;
     const points = Array.isArray(path?.points) ? path.points : [];
     const p = [];
@@ -64,20 +65,18 @@ function toStrokes(raw) {
 
 function buildPrompt(prompt) {
   return [
-    "You are the doodle planner for a party drawing game. A bot player has to draw this with a marker pen, quickly, the way a person would:",
+    "You draw a single, instantly recognisable doodle with a marker pen, the way a person would at a party.",
     `"${prompt}"`,
     "",
-    "Plan the drawing as a small set of pen paths.",
     "Rules:",
-    "- Coordinates run 0 to 1: x left to right, y top to bottom. Keep every point between 0.08 and 0.92.",
-    "- It must be immediately recognisable as the subject: outline the main shape, then add one to three simple details (eyes, wheels, windows, a stem). Recognisable beats artistic.",
-    "- 4 to 14 paths. Each path is one continuous pen stroke with 2 to 40 points in drawing order.",
+    "- Coordinates run 0 to 1: x left to right, y top to bottom. Keep every point between 0.1 and 0.9.",
+    "- One subject, centred, filling most of the frame. Recognisable beats artistic.",
+    "- 3 to 8 paths only. Each path is one continuous pen stroke with 2 to 20 points, in drawing order.",
     "- Close an outline by repeating its first point at the end.",
-    "- Straight-ish things (legs, boxes) take 2 to 4 points. Round things (heads, wheels) take 8 to 16 points around the curve.",
-    "- No shading, no hatching, no text, no letters, no arrows, no frame.",
-    "- One subject, centred, filling most of the frame.",
-    "- color: 0 ink (outline, use this by default), 1 pink, 2 orange, 3 yellow, 4 mint, 5 blue, 6 purple. Use ink for outlines and at most one accent colour.",
-    "- size: 1 normal, 2 thick (only for the main outline if you want it bold).",
+    "- Big, simple shapes: a circle is a circle, a box is a box. No pre-made symbols, no clip art.",
+    "- No shading, no hatching, no text, no letters, no arrows, no frame, no extra detail.",
+    "- color: 0 ink (outline, default), 1 pink, 2 orange, 3 yellow, 4 mint, 5 blue, 6 purple. Use ink for outlines and at most one accent colour.",
+    "- size: 1 normal, 2 thick (only for the main outline).",
   ].join("\n");
 }
 
@@ -119,15 +118,34 @@ export const planBotDoodle = createServerFn({ method: "POST" })
     return { strokes, ar: AR };
   });
 
-/** Everything the admin panel shows: usage numbers, every player and recent games. */
+/** Everything the admin panel shows: usage numbers, players (searchable + paginated) and recent games. */
 export const adminOverview = createServerFn({ method: "GET" })
   .middleware([requireUser])
-  .handler(async ({ context }) => {
+  .validator(z.object({
+    q: z.string().optional(),
+    page: z.coerce.number().min(1).default(1),
+    pageSize: z.coerce.number().min(1).max(100).default(50),
+  }))
+  .handler(async ({ data, context }) => {
     if (!can(context.user, "admin_panel")) return { ok: false };
     const service = context.getBase44().asServiceRole;
+    const q = (data.q || "").trim();
+    const page = Math.max(1, Number(data.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(data.pageSize) || 50));
+    const skip = (page - 1) * pageSize;
 
-    const [users, games, recentGames, doodles, cached] = await Promise.all([
-      service.entities.User.list("-created_date", 200),
+    const where = q
+      ? {
+          OR: [
+            { email: { contains: q } },
+            { full_name: { contains: q } },
+          ],
+        }
+      : {};
+
+    const [users, total, games, recentGames, doodles, cached] = await Promise.all([
+      service.entities.User.filter(where, { orderBy: "-created_date", limit: pageSize, skip }),
+      service.entities.User.count(where),
       service.entities.GameRecord.count({}),
       service.entities.GameRecord.list("-created_date", 12),
       service.entities.Doodle.count({}),
@@ -140,7 +158,7 @@ export const adminOverview = createServerFn({ method: "GET" })
     return {
       ok: true,
       stats: {
-        players: players.length,
+        players: Number(total) || 0,
         games: Number(games) || 0,
         doodles: Number(doodles) || 0,
         aiDoodles: Number(cached) || 0,
@@ -150,8 +168,13 @@ export const adminOverview = createServerFn({ method: "GET" })
         name: player.full_name || "",
         email: player.email || "",
         role: player.role || "user",
+        profileImage: player.profileImage || null,
         permissions: Array.isArray(player.permissions) ? player.permissions : [],
       })),
+      total: Number(total) || 0,
+      page,
+      pageSize,
+      hasMore: skip + players.length < Number(total),
       recentGames: recent.map((game) => ({
         id: game.id,
         code: game.room_code || "",
@@ -160,6 +183,331 @@ export const adminOverview = createServerFn({ method: "GET" })
         rounds: Number(game.rounds) || 0,
         when: game.created_date || null,
       })),
+    };
+  });
+
+/** Grants, revokes or changes a role on another player. Nobody edits their own. */
+export const setUserRole = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      userId: z.string().min(1),
+      role: z.enum(["user", "admin", "banned"]),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const me = context.user;
+    if (!can(me, "manage_players") && !isAdmin(me)) {
+      return { ok: false, message: "You can't change roles." };
+    }
+    if (data.userId === me.id && !isOwner(me)) {
+      return { ok: false, message: "Your own role is locked." };
+    }
+
+    const service = context.getBase44().asServiceRole;
+    const target = await service.entities.User.get(data.userId).catch(() => null);
+    if (!target) return { ok: false, message: "That player no longer exists." };
+
+    await service.entities.User.update(data.userId, { role: data.role });
+    return { ok: true, role: data.role };
+  });
+
+/** Removes a player and everything they drew. Owners and admins only. */
+export const deleteUser = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ userId: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    const me = context.user;
+    if (!can(me, "manage_players") && !isAdmin(me)) {
+      return { ok: false, message: "You can't delete players." };
+    }
+    if (data.userId === me.id && !isOwner(me)) {
+      return { ok: false, message: "You can't delete yourself." };
+    }
+
+    const service = context.getBase44().asServiceRole;
+    const target = await service.entities.User.get(data.userId).catch(() => null);
+    if (!target) return { ok: false, message: "That player no longer exists." };
+
+    await service.entities.Doodle.deleteMany({ where: { created_by_id: data.userId } });
+    await service.entities.GameRecord.deleteMany({ where: { created_by_id: data.userId } });
+    await service.entities.User.deleteMany({ where: { id: data.userId } });
+    return { ok: true };
+  });
+
+export const deleteDoodle = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ doodleId: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    const me = context.user;
+    const service = context.getBase44().asServiceRole;
+
+    let doodle = null;
+    try {
+      doodle = await service.entities.Doodle.get(data.doodleId);
+    } catch (err) {
+      console.error("deleteDoodle lookup error:", data.doodleId, err);
+      return { ok: false, message: "Failed to look up doodle." };
+    }
+
+    if (!doodle) {
+      return { ok: false, message: `Doodle not found (${data.doodleId}).` };
+    }
+
+    const isCreator = doodle.created_by_id === me.id;
+    if (!isCreator && !can(me, "admin_panel")) {
+      return { ok: false, message: "You can't remove that doodle." };
+    }
+
+    await service.entities.Doodle.deleteMany({ id: data.doodleId });
+    return { ok: true };
+  });
+
+/** The signed-in user's own doodles, newest first, paginated. */
+export const listMyDoodles = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      page: z.coerce.number().min(1).default(1),
+      pageSize: z.coerce.number().min(1).max(100).default(24),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const service = context.getBase44().asServiceRole;
+    const page = Math.max(1, Number(data.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(data.pageSize) || 24));
+    const skip = (page - 1) * pageSize;
+
+    const [doodles, total] = await Promise.all([
+      service.entities.Doodle.filter(
+        { created_by_id: context.user.id },
+        { orderBy: "-created_date", limit: pageSize, skip },
+      ),
+      service.entities.Doodle.count({ created_by_id: context.user.id }),
+    ]);
+
+    const items = Array.isArray(doodles) ? doodles : doodles?.items || [];
+    return {
+      doodles: items.map((d) => ({
+        id: d.id,
+        created_by_id: d.created_by_id,
+        prompt: d.prompt,
+        strokes: d.strokes,
+        ar: d.ar,
+        created_date: d.created_date,
+        room_code: d.room_code,
+        player_name: d.player_name,
+        hidden: !!d.hidden,
+      })),
+      total: Number(total) || 0,
+      page,
+      pageSize,
+      hasMore: skip + items.length < Number(total),
+    };
+  });
+
+/** Deletes the signed-in user's account and everything they drew. */
+export const deleteMyAccount = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const me = context.user;
+    const service = context.getBase44().asServiceRole;
+
+    await service.entities.Doodle.deleteMany({ where: { created_by_id: me.id } });
+    await service.entities.GameRecord.deleteMany({ where: { created_by_id: me.id } });
+    await service.entities.Follow.deleteMany({ where: { followerId: me.id } });
+    await service.entities.Follow.deleteMany({ where: { followingId: me.id } });
+    await service.entities.GameInvite.deleteMany({ where: { fromUserId: me.id } });
+    await service.entities.GameInvite.deleteMany({ where: { toUserId: me.id } });
+    await service.entities.Session.deleteMany({ where: { userId: me.id } });
+    await service.entities.UserEmail.deleteMany({ where: { userId: me.id } });
+    await service.entities.OAuthAccount.deleteMany({ where: { userId: me.id } });
+    await service.entities.PasskeyCredential.deleteMany({ where: { userId: me.id } });
+    await service.entities.TotpCredential.deleteMany({ where: { userId: me.id } });
+    await service.entities.User.deleteMany({ where: { id: me.id } });
+
+    return { ok: true };
+  });
+
+/** Archive (temporarily take down) a reported doodle so only admins can see it. */
+export const archiveDoodle = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      targetId: z.string().min(1),
+      targetType: z.enum(["doodle", "user"]).default("doodle"),
+      reason: z.string().optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    try {
+      if (!can(context.user, "admin_panel")) return { ok: false, message: "Admins only." };
+      const service = context.getBase44().asServiceRole;
+      const now = new Date();
+      const expiresAt = new Date(Date.now() + ARCHIVE_TTL_MS);
+
+      const doodle =
+        data.targetType === "doodle"
+          ? await service.entities.Doodle.get(data.targetId).catch(() => null)
+          : null;
+      const snapshot = doodle
+        ? { prompt: doodle.prompt, strokes: doodle.strokes, player_name: doodle.player_name, ar: doodle.ar }
+        : { reason: data.reason };
+
+      const existing = await service.entities.Report.filter(
+        { targetType: data.targetType, targetId: data.targetId },
+        { orderBy: "-created_at", limit: 1 },
+      );
+      const report = Array.isArray(existing) ? existing : existing?.items || [];
+      const target = report[0];
+
+      if (target) {
+        await service.entities.Report.update(target.id, {
+          status: "archived",
+          action: "takedown",
+          archived_at: now,
+          expires_at: expiresAt,
+          snapshot,
+          reason: data.reason || target.reason || "",
+        });
+      } else {
+        await service.entities.Report.create({
+          targetType: data.targetType,
+          targetId: data.targetId,
+          reason: data.reason || "Taken down by admin",
+          reporterId: context.user.id,
+          status: "archived",
+          action: "takedown",
+          archived_at: now,
+          expires_at: expiresAt,
+          snapshot,
+        });
+      }
+
+      if (doodle) {
+        await service.entities.Doodle.update(data.targetId, { hidden: true });
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: err?.message || "Failed to take down doodle" };
+    }
+  });
+
+/** Put a taken-down doodle back up for everyone. */
+export const restoreDoodle = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ reportId: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false, message: "Admins only." };
+    const service = context.getBase44().asServiceRole;
+    const report = await service.entities.Report.get(data.reportId).catch(() => null);
+    if (!report || report.status !== "archived") {
+      return { ok: false, message: "Archived report not found." };
+    }
+
+    if (report.targetType === "doodle") {
+      await service.entities.Doodle.update(report.targetId, { hidden: false });
+    }
+    await service.entities.Report.update(data.reportId, {
+      status: "resolved",
+      action: "restore",
+      expires_at: null,
+    });
+    return { ok: true };
+  });
+
+/** Permanently delete an archived doodle and its report. */
+export const deleteArchived = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ reportId: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false, message: "Admins only." };
+    const service = context.getBase44().asServiceRole;
+    const report = await service.entities.Report.get(data.reportId).catch(() => null);
+    if (!report || report.status !== "archived") {
+      return { ok: false, message: "Archived report not found." };
+    }
+
+    if (report.targetType === "doodle") {
+      await service.entities.Doodle.deleteMany({ where: { id: report.targetId } });
+    }
+    await service.entities.Report.deleteMany({ where: { id: data.reportId } });
+    return { ok: true };
+  });
+
+/** Remove archives whose 2-week expiry has passed (deletes the content too). */
+async function expireArchives(service) {
+  const now = new Date().toISOString();
+  const expired = await service.entities.Report.filter(
+    { status: "archived", expires_at: { lt: now } },
+    { orderBy: "-created_at", limit: 500 },
+  );
+  const items = Array.isArray(expired) ? expired : expired?.items || [];
+  const doodleIds = items
+    .filter((r) => r.targetType === "doodle" && r.action === "takedown")
+    .map((r) => r.targetId);
+  const reportIds = items.map((r) => r.id);
+  if (doodleIds.length) {
+    await service.entities.Doodle.deleteMany({ where: { id: { in: doodleIds } } });
+  }
+  if (reportIds.length) {
+    await service.entities.Report.deleteMany({ where: { id: { in: reportIds } } });
+  }
+}
+
+/** Lists open and archived reports with pagination and search. */
+export const adminReports = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      q: z.string().optional(),
+      page: z.coerce.number().min(1).default(1),
+      pageSize: z.coerce.number().min(1).max(100).default(50),
+      tab: z.enum(["open", "archived"]).default("open"),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false };
+    const service = context.getBase44().asServiceRole;
+    await expireArchives(service);
+
+    const q = (data.q || "").trim();
+    const tab = data.tab || "open";
+    const page = Math.max(1, Number(data.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(data.pageSize) || 50));
+    const skip = (page - 1) * pageSize;
+
+    const where = {
+      status: tab === "archived" ? "archived" : "open",
+      ...(q ? { reason: { contains: q } } : {}),
+    };
+
+    const [reports, total] = await Promise.all([
+      service.entities.Report.filter(where, { orderBy: "-created_at", limit: pageSize, skip }),
+      service.entities.Report.count(where),
+    ]);
+
+    const items = Array.isArray(reports) ? reports : reports?.items || [];
+    return {
+      ok: true,
+      tab,
+      reports: items.map((r) => ({
+        id: r.id,
+        targetType: r.targetType,
+        targetId: r.targetId,
+        reason: r.reason || "",
+        status: r.status,
+        action: r.action,
+        reporterId: r.reporterId,
+        created_at: r.created_at,
+        archived_at: r.archived_at,
+        expires_at: r.expires_at,
+        snapshot: r.snapshot,
+      })),
+      total: Number(total) || 0,
+      page,
+      pageSize,
+      hasMore: skip + items.length < Number(total),
     };
   });
 

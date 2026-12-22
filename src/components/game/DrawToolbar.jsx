@@ -1,7 +1,13 @@
-import { Undo2, Trash2 } from "lucide-react";
-import { PALETTE, COLOR_NAMES, SIZES } from "@/lib/relay/palette";
+import { useState } from "react";
+import { Undo2, Trash2, Palette } from "lucide-react";
+import { PALETTE, COLOR_NAMES, SIZES, strokeColor } from "@/lib/relay/palette";
 
 export default function DrawToolbar({ color, size, onColor, onSize, onUndo, onClear, canUndo }) {
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customColor, setCustomColor] = useState("#000000");
+
+  const activeColor = typeof color === "string" ? color : PALETTE[color] || PALETTE[0];
+
   return (
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-ink/10 bg-white p-2">
       <div className="flex items-center gap-1 sm:gap-1.5">
@@ -10,15 +16,53 @@ export default function DrawToolbar({ color, size, onColor, onSize, onUndo, onCl
             key={hex}
             type="button"
             aria-label={COLOR_NAMES[i]}
-            onClick={() => onColor(i)}
+            onClick={() => {
+              setCustomOpen(false);
+              onColor(i);
+            }}
             className={`h-6 w-6 rounded-full border transition sm:h-7 sm:w-7 ${
-              color === i
+              typeof color === "number" && color === i
                 ? "scale-110 border-ink/60 ring-2 ring-ink/15"
                 : "border-ink/15 hover:scale-105"
             }`}
             style={{ backgroundColor: hex }}
           />
         ))}
+        <button
+          type="button"
+          aria-label="Custom colour"
+          onClick={() => setCustomOpen(true)}
+          className={`h-6 w-6 rounded-full border transition sm:h-7 sm:w-7 ${
+            typeof color === "string"
+              ? "scale-110 border-ink/60 ring-2 ring-ink/15"
+              : "border-ink/15 hover:scale-105"
+          }`}
+          style={{ backgroundColor: activeColor }}
+          title="Pick any colour"
+        >
+          <Palette className="h-3 w-3" />
+        </button>
+        {customOpen && (
+          <div className="flex items-center gap-2">
+            <label className="text-[0.6rem] font-semibold text-ink/60 uppercase tracking-wider">Custom</label>
+            <input
+              type="color"
+              value={customColor}
+              onChange={(e) => setCustomColor(e.target.value)}
+              className="h-6 w-8 rounded-full border-0 bg-transparent cursor-pointer"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setCustomOpen(false);
+                onColor(customColor);
+              }}
+              className="rounded-full px-2 py-1 text-[0.6rem] font-semibold text-ink bg-ink/5 hover:bg-ink/10"
+            >
+              Use
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-1">

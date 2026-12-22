@@ -3,7 +3,7 @@ import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-r
 import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
-import { AuthProvider } from "@/lib/AuthContext";
+import { AuthProvider, useAuth } from "@/lib/AuthContext";
 import appCss from "@/index.css?url";
 
 export const Route = createRootRoute({
@@ -32,9 +32,28 @@ export const Route = createRootRoute({
   component: RootComponent,
 });
 
+function Presence() {
+  const { user } = useAuth();
+
+  // Keep the visitor's `lastSeen` fresh on the server while they use the app on
+  // any page, so the online/offline indicator on profiles stays accurate.
+  useEffect(() => {
+    if (!user) return;
+    const tick = () => {
+      fetch("/api/base44/auth/me", { credentials: "include" }).catch(() => { /* ignore */ });
+    };
+    tick();
+    const id = setInterval(tick, 30_000);
+    return () => clearInterval(id);
+  }, [user]);
+
+  return null;
+}
+
 function RootComponent() {
   return (
     <AuthProvider>
+      <Presence />
       <Outlet />
       <Toaster />
     </AuthProvider>
@@ -53,6 +72,7 @@ function RootDocument({ children }) {
     <html lang="en">
       <head>
         <HeadContent />
+        <link rel="icon" href="/favicon.png" />
       </head>
       {/* data-react-root: the builder's preview bridge looks for #root and falls back to this. */}
       <body data-react-root="true">

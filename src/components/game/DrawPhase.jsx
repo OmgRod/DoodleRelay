@@ -14,12 +14,13 @@ export default function DrawPhase({ state, assignment, send, code }) {
   const [color, setColor] = useState(0);
   const [size, setSize] = useState(1);
   const [ar, setAr] = useState(4 / 3);
+  const [submitted, setSubmitted] = useState(false);
   const strokesRef = useRef(strokes);
   const arRef = useRef(ar);
   const { user } = useAuth();
   strokesRef.current = strokes;
   arRef.current = ar;
-  const done = !!assignment?.done;
+  const done = !!assignment?.done || submitted;
 
   useEffect(() => {
     if (done) return undefined;
@@ -32,6 +33,7 @@ export default function DrawPhase({ state, assignment, send, code }) {
   }, [done, send]);
 
   const submit = () => {
+    setSubmitted(true);
     send({ type: "submit_drawing", strokes, ar, turn: state.turn });
     if (user && strokes.length) {
       base44.entities.Doodle.create({

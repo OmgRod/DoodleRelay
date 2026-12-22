@@ -35,31 +35,45 @@ export default function useRoom(code) {
   const [status, setStatus] = useState("connecting");
   const [error, setError] = useState("");
   const roomRef = useRef(null);
+  const joinedKeyRef = useRef("");
+  const lastPhaseTurnRef = useRef("");
 
   useEffect(() => {
+    if (!code) return;
     let alive = true;
     const devId = deviceId();
+    const connId = connectionId();
     const room = base44.actors.RelayRoom(code);
-    roomRef.current = room;
+
+    roomRef.current = { room, devId, connId };
+    joinedKeyRef.current = "";
+    lastPhaseTurnRef.current = "";
+    setState(null);
+    setAssignment(null);
+    setError("");
+    setStatus("connecting");
 
     const sub = room.subscribe((msg) => {
       if (!alive || !msg) return;
       if (msg.type === "state") {
-        setState(msg.state);
-        if (msg.assignment) setAssignment(msg.assignment);
+        const nextState = msg.state || null;
+        const phaseTurnKey = nextState
+          ? `${nextState.phase ?? ""}:${nextState.turn ?? 0}`
+          : "";
+        if (phaseTurnKey && phaseTurnKey !== lastPhaseTurnRef.current) {
+          lastPhaseTurnRef.current = phaseTurnKey;
+          setAssignment(msg.assignment ?? nextState?.assignment ?? null);
+        } else if (msg.assignment !== undefined) {
+          setAssignment(msg.assignment);
+        }
+        setState(nextState);
         setStatus("open");
       } else if (msg.type === "assignment") {
-        setAssignment(msg.assignment);
+        setAssignment(msg.assignment ?? null);
       } else if (msg.type === "error") {
         setError(msg.message || "Something went wrong.");
       }
     });
-
-    // Auto-join with display name when signed in; otherwise NameGate will prompt
-    if (!isLoadingAuth && user) {
-      const displayName = user.full_name || user.email?.split("@")[0] || "Player";
-      room.send({ type: "join", deviceId: devId, name: displayName, userId: user.id });
-    }
 
     const timeout = setTimeout(() => {
       if (alive) setStatus((prev) => (prev === "open" ? prev : "failed"));
@@ -72,18 +86,57 @@ export default function useRoom(code) {
       room.close();
       roomRef.current = null;
     };
-  }, [code, isLoadingAuth, user?.id]);
+  }, [code]);
+
+  useEffect(() => {
+    if (isLoadingAuth || !user || !roomRef.current) return;
+    const key = `${code}:${user.id}`;
+    if (joinedKeyRef.current === key) return;
+    joinedKeyRef.current = key;
+
+    const displayName = user.full_name || user.email?.split("@")[0] || "Player";
+    roomRef.current.room.send({
+      type: "join",
+      deviceId: roomRef.current.devId,
+      connectionId: roomRef.current.connId,
+      name: displayName,
+      userId: user.id,
+    });
+  }, [code, isLoadingAuth, user]);
 
   useEffect(() => {
     const id = setInterval(() => {
-      if (roomRef.current) roomRef.current.send({ type: "sync" });
+      const ref = roomRef.current;
+      if (!ref?.room) return;
+      ref.room.send({
+        type: "sync",
+        connectionId: ref.connId,
+        deviceId: ref.devId,
+      });
     }, 3000);
     return () => clearInterval(id);
   }, []);
 
-  const send = useCallback((msg) => {
-    roomRef.current?.send(msg);
-  }, []);
+  const send = useCallback(
+    (msg) => {
+      const ref = roomRef.current;
+      if (!ref?.room || !msg) return;
+      const payload =
+        msg.type === "join"
+          ? {
+              ...msg,
+              deviceId: ref.devId,
+              connectionId: ref.connId,
+              userId: user?.id ?? msg.userId ?? null,
+            }
+          : {
+              ...msg,
+              connectionId: msg.connectionId ?? ref.connId,
+            };
+      ref.room.send(payload);
+    },
+    [user?.id]
+  );
 
   const clearError = useCallback(() => setError(""), []);
 

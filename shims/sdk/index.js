@@ -103,11 +103,11 @@ async function entityRequest(entity, method, path, body, token) {
 }
 
 function normaliseFilter(where, options) {
-  let orderBy, limit;
-  if (options === undefined) { orderBy = undefined; limit = undefined; }
-  else if (typeof options === "string") { orderBy = options; limit = undefined; }
-  else { orderBy = options.orderBy; limit = options.limit; }
-  return { where: where || {}, orderBy, limit };
+  let orderBy, limit, skip;
+  if (options === undefined) { orderBy = undefined; limit = undefined; skip = undefined; }
+  else if (typeof options === "string") { orderBy = options; limit = undefined; skip = undefined; }
+  else { orderBy = options.orderBy; limit = options.limit; skip = options.skip ?? options.offset; }
+  return { where: where || {}, orderBy, limit, skip };
 }
 
 const JSON_FIELDS = {
@@ -148,9 +148,9 @@ function makeServerEntity(modelName) {
     },
     async filter(where, options) {
       const db = await getPrisma();
-      const { where: w, orderBy, limit } = normaliseFilter(where, options);
+      const { where: w, orderBy, limit, skip } = normaliseFilter(where, options);
       const ob = orderBy ? { [orderBy.replace(/^-/, "")]: orderBy.startsWith("-") ? "desc" : "asc" } : undefined;
-      const items = await db[modelName].findMany({ where: w, orderBy: ob, take: limit });
+      const items = await db[modelName].findMany({ where: w, orderBy: ob, take: limit, skip });
       return { items: items.map((i) => fromJsonFields(i, jsonFields)) };
     },
     async get(id) {
