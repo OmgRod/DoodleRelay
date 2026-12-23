@@ -58,12 +58,9 @@ export function authJsConfig() {
         }
         return token;
       },
-      async redirect({ url, baseUrl }) {
-        if (url.startsWith("/")) return `${baseUrl}${url}`;
-        try {
-          if (new URL(url).origin === new URL(baseUrl).origin) return url;
-        } catch { /* fall through */ }
-        return baseUrl;
+      async redirect({ baseUrl }) {
+        // Always finish the OAuth round-trip at our own completion endpoint.
+        return `${baseUrl}/api/base44/auth/oauth-complete`;
       },
     },
   };

@@ -448,7 +448,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
             } catch { /* ignore a bad link token and sign in normally */ }
           }
           const publicOrigin = getPublicOrigin(request);
-          const completionUrl = `${publicOrigin}/api/base44/auth/oauth-complete?returnTo=${encodeURIComponent(returnTo)}`;
+          const completionUrl = `${publicOrigin}/api/base44/auth/oauth-complete`;
           try {
             const started = await startOAuthSignIn(provider, publicOrigin, completionUrl);
             if (!started) return errorResponse("OAuth provider not configured", 400);
@@ -456,8 +456,12 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
             headers.set("Location", started.location);
             headers.set("Cache-Control", "no-store");
             for (const cookie of started.cookies) headers.append("Set-Cookie", cookie);
+            const secure = secureCookieHeader(publicOrigin);
+            headers.append(
+              "Set-Cookie",
+              `oauth_return=${encodeURIComponent(returnTo)}; Path=/api/base44/auth/oauth-complete; Max-Age=900; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
+            );
             if (linkUserId) {
-              const secure = secureCookieHeader(publicOrigin);
               const linkJwt = signToken({ purpose: "oauth-link", userId: linkUserId }, "15m");
               headers.append(
                 "Set-Cookie",
@@ -477,7 +481,13 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
         // ── OAuth finish: /api/base44/auth/oauth-complete (called back by Auth.js) ──
         if (path === "oauth-complete") {
           const url = new URL(request.url);
-          let returnTo = url.searchParams.get("returnTo") || "/";
+          let returnTo = url.searchParams.get("returnTo") || "";
+          if (!returnTo) {
+            const returnMatch = (request.headers.get("cookie") || "").match(/(?:^|;\s*)oauth_return=([^;]+)/);
+            if (returnMatch) {
+              try { returnTo = decodeURIComponent(returnMatch[1]); } catch { returnTo = ""; }
+            }
+          }
           if (!returnTo.startsWith("/") || returnTo.startsWith("//")) returnTo = "/";
           const publicOrigin = getPublicOrigin(request);
           const secure = secureCookieHeader(publicOrigin);
@@ -490,6 +500,10 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
             headers.append(
               "Set-Cookie",
               `oauth_link=; Path=/api/base44/auth/oauth-complete; Max-Age=0; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
+            );
+            headers.append(
+              "Set-Cookie",
+              `oauth_return=; Path=/api/base44/auth/oauth-complete; Max-Age=0; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
             );
             return headers;
           };
@@ -534,6 +548,10 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
               headers.append(
                 "Set-Cookie",
                 `oauth_link=; Path=/api/base44/auth/oauth-complete; Max-Age=0; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
+              );
+              headers.append(
+                "Set-Cookie",
+                `oauth_return=; Path=/api/base44/auth/oauth-complete; Max-Age=0; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
               );
               return headers;
             };
