@@ -4,7 +4,7 @@
 export const CORE = `
   var PALETTE = ["#2C2249", "#FF488A", "#FF923E", "#FFCE48", "#2ED598", "#4298ED", "#A35BE0", "#FAFAFF"];
   var SIZES = [0.007, 0.015, 0.028];
-  var MODES = [["normal", "Normal"], ["score", "Score"], ["animation", "Animation"]];
+  var MODES = [["normal", "Normal"], ["score", "Score"], ["animation", "Animation"], ["saboteur", "Saboteur"], ["spotbot", "Spot Bot"]];
   var DRAW_TIMES = [60, 90, 120, 0];
   var PAD_W = 240;
   var PAD_H = 120;

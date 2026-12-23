@@ -195,7 +195,7 @@ def lookup_similar_cached_paths(prompt: str) -> tuple[list[dict[str, Any]] | Non
     return paths, chosen_key
 
 
-def lookup_random_cached_paths(exclude_prompt: str | None = None) -> tuple[list[dict[str, Any]] | None, str | None]:
+def lookup_random_cached_paths(exclude_prompt: str | None = None, style: str = "any") -> tuple[list[dict[str, Any]] | None, str | None]:
     """Fallback to any cached doodle so /draw never has to return an empty canvas."""
     with MANIFEST_LOCK:
         keys = list(CACHE_MANIFEST.keys())
@@ -205,6 +205,30 @@ def lookup_random_cached_paths(exclude_prompt: str | None = None) -> tuple[list[
     exclude_key = normalize_prompt(exclude_prompt or "")
     candidates = [k for k in keys if k != exclude_key] or keys
     random.shuffle(candidates)
+
+    if style in ("lazy", "tryhard"):
+        best_paths = None
+        best_key = None
+        best_count = None
+        checked = 0
+        for key in candidates:
+            if checked >= 18:
+                break
+            with MANIFEST_LOCK:
+                target = CACHE_MANIFEST.get(key)
+            if not target:
+                continue
+            paths = _lookup_by_key_and_target(key, target)
+            if not paths:
+                continue
+            checked += 1
+            count = stroke_count(paths)
+            if best_paths is None:
+                best_paths, best_key, best_count = paths, key, count
+            elif (style == "lazy" and count < best_count) or (style == "tryhard" and count > best_count):
+                best_paths, best_key, best_count = paths, key, count
+        if best_paths:
+            return best_paths, best_key
 
     for key in candidates[:16]:
         with MANIFEST_LOCK:
@@ -222,6 +246,61 @@ class DrawRequest(BaseModel):
     width: int = Field(default=232, ge=64, le=1024)
     height: int = Field(default=216, ge=64, le=1024)
     steps: int = Field(default=4, ge=1, le=12)
+    style: str = "any"
+
+
+def stroke_count(paths: list[dict[str, Any]] | None) -> int:
+    total = 0
+    for path in paths or []:
+        pts = path.get("points") or []
+        total += len(pts)
+    return total
+
+
+def lookup_cached_paths_by_style(prompt: str, style: str) -> list[dict[str, Any]] | None:
+    """Pick a cached drawing for a prompt; lazy bots get simple ones, tryhards get complex ones."""
+    exact = lookup_cached_paths(prompt)
+    if style not in ("lazy", "tryhard"):
+        return exact
+    query_tokens = tokenize_prompt(prompt)
+    candidate_keys: list[str] = []
+    with MANIFEST_LOCK:
+        if query_tokens:
+            scores: dict[str, int] = defaultdict(int)
+            for tok in query_tokens:
+                for key in TOKEN_INDEX.get(tok, ()):
+                    scores[key] += 1
+            ranked = sorted(scores.items(), key=lambda item: -item[1])[:14]
+            candidate_keys = [k for k, _ in ranked]
+        all_keys = list(CACHE_MANIFEST.keys())
+    exact_key = normalize_prompt(prompt)
+    if exact_key and exact_key not in candidate_keys:
+        candidate_keys.insert(0, exact_key)
+    random.shuffle(all_keys)
+    for extra in all_keys[:14]:
+        if extra not in candidate_keys:
+            candidate_keys.append(extra)
+    best_paths = None
+    best_count = None
+    for key in candidate_keys[:24]:
+        with MANIFEST_LOCK:
+            target = CACHE_MANIFEST.get(key)
+        if not target:
+            continue
+        paths = _lookup_by_key_and_target(key, target)
+        if not paths:
+            continue
+        count = stroke_count(paths)
+        if best_paths is None:
+            best_paths, best_count = paths, count
+            continue
+        if style == "lazy" and count < best_count:
+            best_paths, best_count = paths, count
+        elif style == "tryhard" and count > best_count:
+            best_paths, best_count = paths, count
+        if exact is not None and key == exact_key and style == "lazy" and count <= 120:
+            break
+    return best_paths if best_paths is not None else exact
 
 
 class GuessRequest(BaseModel):
@@ -456,9 +535,26 @@ def guess(req: GuessRequest):
     return {"guess": text, "confidence": conf, "status": "ok"}
 
 
+@app.get("/cache/random-doodle")
+def cache_random_doodle(style: str = "any", exclude: str | None = None):
+    paths, matched_key = lookup_random_cached_paths(exclude_prompt=exclude, style=style)
+    if paths is None:
+        return {"prompt": random_suggestion(exclude=exclude), "paths": [], "width": 232, "height": 216, "strokeCount": 0}
+    prompt = _prompt_for_key(matched_key) or matched_key
+    return {
+        "prompt": prompt,
+        "paths": paths,
+        "width": 232,
+        "height": 216,
+        "strokeCount": stroke_count(paths),
+        "style": style,
+    }
+
+
 @app.post("/draw")
 def draw(req: DrawRequest):
-    cached_paths = lookup_cached_paths(req.prompt)
+    style = (req.style or "any").lower()
+    cached_paths = lookup_cached_paths_by_style(req.prompt, style)
     if cached_paths is not None:
         return {"paths": cached_paths, "source": "cache"}
 
@@ -466,7 +562,7 @@ def draw(req: DrawRequest):
     if similar_paths is not None:
         return {"paths": similar_paths, "source": "cache_similar", "matched": matched_key}
 
-    fallback_paths, fallback_key = lookup_random_cached_paths(exclude_prompt=req.prompt)
+    fallback_paths, fallback_key = lookup_random_cached_paths(exclude_prompt=req.prompt, style=style)
     if fallback_paths is not None:
         return {"paths": fallback_paths, "source": "cache_random_fallback", "matched": fallback_key}
 

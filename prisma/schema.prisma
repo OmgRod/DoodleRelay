@@ -23,6 +23,16 @@ model User {
   showDoodles   Boolean  @default(true)
   showStats     Boolean  @default(true)
   likesPublic   Boolean  @default(true)
+  xp            Int      @default(0)
+  points        Int      @default(0)
+  crowns        Int      @default(0)
+  lastDailyBonus DateTime?
+  equippedTheme String   @default("light")
+  equippedBrush String   @default("default")
+  equippedFrame String   @default("none")
+  equippedTitle String?
+  equippedEmojis String  @default("default")
+  equippedPromptPack String @default("default")
   emailMfaEnabled Boolean @default(false)
   lastSeen      DateTime?
   role          String   @default("user")
@@ -44,6 +54,37 @@ model User {
   receivedInvites GameInvite[] @relation("InviteReceiver")
   notifications Notification[] @relation("NotificationRecipient")
   actedNotifications Notification[] @relation("NotificationActor")
+  unlocks       UserUnlock[]
+  matchRewards  MatchReward[]
+}
+
+model UserUnlock {
+  id         String   @id @default(cuid())
+  userId     String
+  itemId     String
+  created_at DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemId])
+  @@index([userId])
+}
+
+model MatchReward {
+  id         String   @id @default(cuid())
+  userId     String
+  roomCode   String?
+  refId      String?
+  xp         Int      @default(0)
+  points     Int      @default(0)
+  crowns     Int      @default(0)
+  breakdown  Json     @default("[]")
+  created_at DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, refId])
+  @@index([userId, created_at])
 }
 
 model Notification {

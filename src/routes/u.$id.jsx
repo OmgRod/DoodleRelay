@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Flag, Lock, UserCheck, UserPlus } from "lucide-react";
+import { Crown, Flag, Lock, UserCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import TopNav from "@/components/TopNav";
 import ReportDialog from "@/components/ReportDialog";
 import DoodleTile from "@/components/account/DoodleTile";
 import UserAvatar from "@/components/account/UserAvatar";
 import { useAuth } from "@/lib/AuthContext";
+import { frameClass, titleName } from "@/lib/progression";
 
 export const Route = createFileRoute("/u/$id")({
   ssr: false,
@@ -101,7 +102,7 @@ function PublicProfilePage() {
             <div className="rounded-2xl border border-ink/10 bg-white p-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="relative flex h-14 w-14 items-center justify-center rounded-full bg-ink/10 text-ink">
+                  <div className={`relative flex h-14 w-14 items-center justify-center rounded-full bg-ink/10 text-ink ${frameClass(profile.equipped?.frame)}`}>
                     <UserAvatar
                       profileImage={profile.profileImage}
                       name={profile.full_name}
@@ -121,6 +122,16 @@ function PublicProfilePage() {
                       <span className={`text-xs font-medium ${profile.isOnline ? "text-emerald-600" : "text-ink/45"}`}>
                         {profile.isOnline ? "Online" : "Offline"}
                       </span>
+                      {profile.equipped?.title && (
+                        <span className="rounded-full bg-grape/10 px-2 py-0.5 text-[0.65rem] font-semibold text-grape">
+                          {titleName(profile.equipped.title) || profile.equipped.title}
+                        </span>
+                      )}
+                      {(profile.crowns || 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sunny/20 px-2 py-0.5 text-[0.65rem] font-semibold text-ink">
+                          <Crown className="h-3 w-3" /> {profile.crowns}
+                        </span>
+                      )}
                     </div>
                     {profile.bio && <p className="mt-1 text-sm text-ink/65">{profile.bio}</p>}
                   </div>

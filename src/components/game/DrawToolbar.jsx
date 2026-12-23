@@ -2,26 +2,38 @@ import { useState } from "react";
 import { Undo2, Trash2, Palette } from "lucide-react";
 import { PALETTE, COLOR_NAMES, SIZES, strokeColor } from "@/lib/relay/palette";
 
-export default function DrawToolbar({ color, size, onColor, onSize, onUndo, onClear, canUndo }) {
+export default function DrawToolbar({
+  color,
+  size,
+  onColor,
+  onSize,
+  onUndo,
+  onClear,
+  canUndo,
+  palette = PALETTE,
+  colorNames = COLOR_NAMES,
+  useHex = false,
+  noUndo = false,
+}) {
   const [customOpen, setCustomOpen] = useState(false);
   const [customColor, setCustomColor] = useState("#000000");
 
-  const activeColor = typeof color === "string" ? color : PALETTE[color] || PALETTE[0];
+  const activeColor = typeof color === "string" ? color : palette[color] || palette[0];
 
   return (
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-ink/10 bg-white p-2">
       <div className="flex items-center gap-1 sm:gap-1.5">
-        {PALETTE.map((hex, i) => (
+        {palette.map((hex, i) => (
           <button
-            key={hex}
+            key={`${hex}-${i}`}
             type="button"
-            aria-label={COLOR_NAMES[i]}
+            aria-label={colorNames[i] || `Colour ${i + 1}`}
             onClick={() => {
               setCustomOpen(false);
-              onColor(i);
+              onColor(useHex ? hex : i);
             }}
             className={`h-6 w-6 rounded-full border transition sm:h-7 sm:w-7 ${
-              typeof color === "number" && color === i
+              (typeof color === "string" ? color.toLowerCase() === hex.toLowerCase() : color === i)
                 ? "scale-110 border-ink/60 ring-2 ring-ink/15"
                 : "border-ink/15 hover:scale-105"
             }`}
@@ -84,26 +96,28 @@ export default function DrawToolbar({ color, size, onColor, onSize, onUndo, onCl
         ))}
       </div>
 
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={onUndo}
-          disabled={!canUndo}
-          className="grid h-7 w-7 place-items-center rounded-full text-ink/60 transition hover:bg-ink/5 disabled:opacity-30"
-          aria-label="Undo"
-        >
-          <Undo2 className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={onClear}
-          disabled={!canUndo}
-          className="grid h-7 w-7 place-items-center rounded-full text-ink/60 transition hover:bg-ink/5 disabled:opacity-30"
-          aria-label="Clear"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
-      </div>
+      {!noUndo && (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onUndo}
+            disabled={!canUndo}
+            className="grid h-7 w-7 place-items-center rounded-full text-ink/60 transition hover:bg-ink/5 disabled:opacity-30"
+            aria-label="Undo"
+          >
+            <Undo2 className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onClear}
+            disabled={!canUndo}
+            className="grid h-7 w-7 place-items-center rounded-full text-ink/60 transition hover:bg-ink/5 disabled:opacity-30"
+            aria-label="Clear"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,12 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { sfx } from "@/lib/relay/sfx";
 
 export default function Timer({ deadline, seconds }) {
   const [left, setLeft] = useState(() =>
     Math.max(0, Math.ceil(((deadline || 0) - Date.now()) / 1000)),
   );
+  const lastTickRef = useRef(-1);
 
   useEffect(() => {
-    const tick = () => setLeft(Math.max(0, Math.ceil(((deadline || 0) - Date.now()) / 1000)));
+    lastTickRef.current = -1;
+  }, [deadline]);
+
+  useEffect(() => {
+    const tick = () => {
+      const nextLeft = Math.max(0, Math.ceil(((deadline || 0) - Date.now()) / 1000));
+      setLeft(nextLeft);
+      if (deadline && nextLeft > 0 && nextLeft <= 5 && nextLeft !== lastTickRef.current) {
+        lastTickRef.current = nextLeft;
+        sfx.tick();
+      } else if (nextLeft > 5) {
+        lastTickRef.current = -1;
+      }
+    };
     tick();
     const id = setInterval(tick, 200);
     return () => clearInterval(id);

@@ -140,3 +140,89 @@ export function randomSuggestion(exclude) {
   }
   return generateSuggestion();
 }
+
+/** Themed prompt packs. Guests get the classic mix; signed-in hosts can unlock the rest in the shop. */
+export const PROMPT_PACK_BANKS = {
+  default: SUGGESTIONS,
+  gaming: [
+    "A noob camping in a bush",
+    "A speedrunner missing a jump",
+    "A boss fight in a kitchen",
+    "A laggy wizard casting a spell",
+    "A loot box that bites back",
+    "A pixelated hero on a horse",
+    "A rage quit in slow motion",
+    "A potion made of socks",
+    "A respawn point at a bus stop",
+    "A final boss doing a dance emote",
+    "A Minecraft creeper in a birthday hat",
+    "A game controller eating pizza",
+    "A NPC with a secret quest",
+    "A speedboat in a racing game",
+    "A trophy made of cheese",
+  ],
+  unhinged: [
+    "A goose filing a lawsuit",
+    "A toaster with commitment issues",
+    "A haunted microwave on strike",
+    "A vacuum cleaner at a wedding",
+    "A fridge writing a memoir",
+    "A raccoon running a pyramid scheme",
+    "A crab doing your taxes",
+    "A pigeon giving a TED talk",
+    "A sock puppet in therapy",
+    "A banana on a roller coaster",
+    "A horse disguised as a bicycle",
+    "A potato winning an Oscar",
+    "A ghost who cannot open doors",
+    "A sheep in charge of a bank",
+    "A stapler falling in love",
+  ],
+  movies: [
+    "A shark in a storm on a boat",
+    "A wizard school exam gone wrong",
+    "A dinosaur escaping a theme park",
+    "A secret agent eating noodles",
+    "A spaceship stuck in traffic",
+    "A pirate looking for Wi-Fi",
+    "A superhero doing laundry",
+    "A robot from the future learning to dance",
+    "A jungle explorer finding a cat",
+    "A time traveller meeting their past self",
+    "A detective questioning a duck",
+    "A princess rescuing a dragon",
+    "A spy hanging from a ceiling",
+    "A race car flipping in slow motion",
+    "A giant monster attacking a bakery",
+  ],
+  animals: [
+    "A capybara in a hot spring",
+    "A penguin sliding into a snowball",
+    "A cat ignoring its own name",
+    "A dog stealing a whole cake",
+    "A raccoon washing a phone",
+    "An owl at a coffee shop",
+    "A squirrel in a bank heist",
+    "A hedgehog carrying a backpack",
+    "A parrot gossiping on a phone",
+    "A sloth running a marathon",
+    "A hippo in a ballet tutu",
+    "A fox jumping over a fence",
+    "A bee who is scared of flowers",
+    "A polar bear ordering ice cream",
+    "A turtle stuck in a revolving door",
+  ],
+};
+
+export function suggestionForPack(packKey, exclude) {
+  const bank = PROMPT_PACK_BANKS[packKey] || SUGGESTIONS;
+  for (let i = 0; i < 20; i++) {
+    const pick = bank[Math.floor(Math.random() * bank.length)];
+    if (pick !== exclude) return pick;
+  }
+  return bank[0];
+}
+
+export function promptBankForPack(packKey) {
+  return PROMPT_PACK_BANKS[packKey] || SUGGESTIONS;
+}

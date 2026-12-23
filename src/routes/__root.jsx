@@ -5,6 +5,7 @@ import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/lib/AuthContext";
+import { applyTheme } from "@/lib/progression";
 import appCss from "@/index.scss?url";
 
 export const Route = createRootRoute({
@@ -69,8 +70,8 @@ function RootComponent() {
 function RootDocument({ children }) {
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("doodlerelay_theme");
-      document.documentElement.classList.toggle("dark", saved === "dark");
+      const saved = window.localStorage.getItem("doodlerelay_theme") || "light";
+      applyTheme(saved);
     } catch { /* ignore */ }
   }, []);
   return (

@@ -1,8 +1,9 @@
 import { useState, useRef } from "react";
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, KeyRound, Link2, Lock, Moon, Shield, Sun, Unlink, Image, ImageOff, Upload, X } from "lucide-react";
+import { ExternalLink, KeyRound, Link2, Lock, Shield, Unlink, Image, ImageOff, Upload, X, Coins, Star } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
+import { levelProgress } from "@/lib/progression";
 import UserAvatar from "@/components/account/UserAvatar";
 import TwoFactorSettings from "@/components/account/TwoFactorSettings";
 import { Button } from "@/components/ui/button";
@@ -76,22 +77,12 @@ export default function AccountSettings() {
   const [newPassword, setNewPassword] = useState("");
   const [saving, setSaving] = useState(false);
   const [pwSaving, setPwSaving] = useState(false);
-  const [theme, setTheme] = useState(() => {
-    if (typeof window === "undefined") return "light";
-    return window.localStorage.getItem("doodlerelay_theme") === "dark" ? "dark" : "light";
-  });
 
   if (!user) return null;
 
   const linked = new Set(user.linkedProviders || []);
 
-  const toggleTheme = (next) => {
-    setTheme(next);
-    try {
-      window.localStorage.setItem("doodlerelay_theme", next);
-      document.documentElement.classList.toggle("dark", next === "dark");
-    } catch { /* ignore */ }
-  };
+  const progress = levelProgress(user?.xp || 0);
 
   const saveProfile = async (e) => {
     e.preventDefault();
@@ -178,11 +169,41 @@ export default function AccountSettings() {
           <h2 className="text-lg font-bold">Account &amp; Privacy Settings</h2>
           <p className="text-xs text-muted-foreground">Manage your public profile, privacy, linked accounts, and password.</p>
         </div>
-        <Button variant="outline" size="sm" asChild className="rounded-full">
-          <Link to="/u/$id" params={{ id: user.id }}>
-            View public profile <ExternalLink className="ml-1.5 h-3.5 w-3.5" />
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" asChild className="rounded-full">
+            <Link to="/u/$id" params={{ id: user.id }}>
+              View public profile <ExternalLink className="ml-1.5 h-3.5 w-3.5" />
+            </Link>
+          </Button>
+          <Button variant="outline" size="sm" asChild className="rounded-full">
+            <Link to="/shop">
+              <Star className="mr-1.5 h-3.5 w-3.5" /> Points Shop
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-border bg-muted/40 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <Star className="h-4 w-4 text-grape" /> Level {progress.level}
+            {user.crowns > 0 && (
+              <span className="text-xs font-medium text-ink/55">· {user.crowns} crowns</span>
+            )}
+          </div>
+          <div className="flex items-center gap-3 text-xs font-semibold text-ink/60">
+            <span>{user.xp || 0} XP</span>
+            <span className="inline-flex items-center gap-1">
+              <Coins className="h-3.5 w-3.5 text-sunny" /> {user.points || 0} Points
+            </span>
+          </div>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink/10">
+          <div className="h-full rounded-full bg-grape" style={{ width: `${progress.percent}%` }} />
+        </div>
+        <p className="mt-1.5 text-[0.65rem] text-muted-foreground">
+          {progress.needed} XP to level {progress.level + 1}. Spend Points in the Shop for themes, brushes, frames and more.
+        </p>
       </div>
 
       <div
@@ -333,24 +354,13 @@ export default function AccountSettings() {
 
       <div className="border-t border-border pt-5">
         <div className="mb-3 text-xs font-semibold text-muted-foreground">Appearance</div>
-        <div className="inline-flex rounded-full border border-border bg-muted/50 p-1">
-          <Button
-            type="button"
-            size="sm"
-            variant={theme === "light" ? "default" : "ghost"}
-            onClick={() => toggleTheme("light")}
-            className="rounded-full"
-          >
-            <Sun className="mr-1.5 h-3.5 w-3.5" /> Light
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={theme === "dark" ? "default" : "ghost"}
-            onClick={() => toggleTheme("dark")}
-            className="rounded-full"
-          >
-            <Moon className="mr-1.5 h-3.5 w-3.5" /> Dark
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 p-3">
+          <p className="text-xs text-ink/60">
+            Current theme: <span className="font-semibold capitalize text-ink">{user.equipped?.theme || "light"}</span>.
+            Buy and equip themes, brush palettes, avatar frames and titles in the Points Shop.
+          </p>
+          <Button variant="outline" size="sm" asChild className="rounded-full">
+            <Link to="/shop">Open Shop</Link>
           </Button>
         </div>
       </div>

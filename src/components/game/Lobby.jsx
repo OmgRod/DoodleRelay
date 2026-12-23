@@ -1,11 +1,13 @@
 // src/components/game/Lobby.jsx
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Bot, Check, Crown, Plus, X, Info, UserPlus, Search } from "lucide-react";
+import { Bot, Check, Crown, Plus, X, Info, UserPlus, Search, Lock, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { TONES } from "@/lib/relay/tones";
+import { PROMPT_PACKS, frameClass, isItemOwned, titleName } from "@/lib/progression";
 import UserAvatar from "@/components/account/UserAvatar";
+import MatchResults from "./MatchResults";
 import {
   Dialog,
   DialogContent,
@@ -19,6 +21,16 @@ const MODES = [
   { id: "normal", label: "Normal" },
   { id: "score", label: "Score" },
   { id: "animation", label: "Animation" },
+  { id: "saboteur", label: "Secret Saboteur" },
+  { id: "spotbot", label: "Spot the Bot" },
+];
+const MODIFIERS = [
+  { key: "invisibleInk", label: "Invisible Ink", hint: "Strokes fade after 1 second" },
+  { key: "oneLine", label: "One-Line", hint: "No lifting the brush" },
+  { key: "noUndo", label: "No Erase / Undo", hint: "Undo and clear are off" },
+  { key: "shakyBrush", label: "Shaky Brush", hint: "Wobbly lines" },
+  { key: "mirrorMode", label: "Mirror Mode", hint: "Drawing mirrors left and right" },
+  { key: "cursedTimer", label: "Cursed Timer", hint: "18s draw / 15s guess" },
 ];
 
 function scoreFriend(friend, rawQuery) {
@@ -240,14 +252,49 @@ export default function Lobby({ code, state, send }) {
     guessSeconds: 45,
     closingStep: false,
     untimed: false,
+    invisibleInk: false,
+    oneLine: false,
+    noUndo: false,
+    shakyBrush: false,
+    mirrorMode: false,
+    cursedTimer: false,
+    botStyle: "any",
+    promptPack: "default",
+    customPrompts: [],
   };
+  const [customDraw, setCustomDraw] = useState(String(settings.drawSeconds || 60));
+  const [customGuess, setCustomGuess] = useState(String(settings.guessSeconds || 45));
+  const [customPromptsText, setCustomPromptsText] = useState((settings.customPrompts || []).join("\n"));
   const seats = Array.isArray(state?.seats) ? state.seats : [];
   const isHost = !!state?.you?.isHost;
   const host = seats.find((seat) => seat.seat === state?.hostSeat);
   const canStart = seats.length >= 2;
+  const ownedIds = user?.ownedIds || [];
+  const xp = user?.xp || 0;
+
+  const patchSettings = (patch) => {
+    send({
+      type: "settings",
+      drawSeconds: settings.drawSeconds,
+      guessSeconds: settings.guessSeconds,
+      closingStep: !!settings.closingStep,
+      untimed: !!settings.untimed,
+      invisibleInk: !!settings.invisibleInk,
+      oneLine: !!settings.oneLine,
+      noUndo: !!settings.noUndo,
+      shakyBrush: !!settings.shakyBrush,
+      mirrorMode: !!settings.mirrorMode,
+      cursedTimer: !!settings.cursedTimer,
+      botStyle: settings.botStyle || "any",
+      promptPack: settings.promptPack || "default",
+      customPrompts: settings.customPrompts || [],
+      ...patch,
+    });
+  };
 
   return (
     <div className="grid h-full content-start gap-4 overflow-y-auto pb-2 lg:grid-cols-[1.35fr_1fr]">
+      {state?.lastResults && <MatchResults state={state} code={code} />}
       <section className="rounded-3xl border border-ink/10 bg-white p-6 card-lift">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-ink/40">
           Room code
@@ -278,12 +325,14 @@ export default function Lobby({ code, state, send }) {
               key={seat.seat}
               className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-ink/[0.03]"
             >
-              <UserAvatar
-                profileImage={seat.profileImage}
-                name={seat.name}
-                size={8}
-                className={seat.profileImage ? "border border-ink/15 bg-white h-8 w-8" : `${TONES[i % TONES.length]} h-8 w-8`}
-              />
+              <span className={`inline-flex shrink-0 rounded-full ${frameClass(seat.frame)}`}>
+                <UserAvatar
+                  profileImage={seat.profileImage}
+                  name={seat.name}
+                  size={8}
+                  className={seat.profileImage ? "border border-ink/15 bg-white h-8 w-8" : `${TONES[i % TONES.length]} h-8 w-8`}
+                />
+              </span>
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
                 {seat.userId ? (
                   <Link
@@ -295,6 +344,11 @@ export default function Lobby({ code, state, send }) {
                   </Link>
                 ) : (
                   seat.name || "Joining…"
+                )}
+                {seat.title && (
+                  <span className="ml-2 rounded-full bg-grape/10 px-2 py-0.5 text-[0.6rem] font-semibold text-grape">
+                    {titleName(seat.title) || seat.title}
+                  </span>
                 )}
                 {seat.seat === state?.you?.seat && (
                   <span className="ml-2 rounded-full bg-ink/5 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide text-ink/45">
@@ -451,6 +505,190 @@ export default function Lobby({ code, state, send }) {
               >
                 <Info className="h-3.5 w-3.5" />
               </button>
+            </div>
+
+            {/* Bot personality */}
+            <div className="space-y-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/40">
+                Bot personality
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { id: "any", label: "Any" },
+                  { id: "lazy", label: "Lazy Bot" },
+                  { id: "tryhard", label: "Tryhard Bot" },
+                ].map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => patchSettings({ botStyle: option.id })}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      (settings.botStyle || "any") === option.id
+                        ? "bg-ink text-paper"
+                        : "bg-ink/5 text-ink/60 hover:bg-ink/10"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[0.65rem] text-ink/45">
+                Lazy bots pick simple cached doodles; tryhard bots pick complex ones. No extra AI cost.
+              </p>
+            </div>
+
+            {/* Modifiers */}
+            <div className="space-y-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/40">
+                Modifiers
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {MODIFIERS.map((mod) => (
+                  <button
+                    key={mod.key}
+                    type="button"
+                    title={mod.hint}
+                    onClick={() => patchSettings({ [mod.key]: !settings[mod.key] })}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      settings[mod.key]
+                        ? "bg-berry text-white"
+                        : "bg-ink/5 text-ink/60 hover:bg-ink/10"
+                    }`}
+                  >
+                    {mod.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[0.65rem] text-ink/45">
+                Tap a modifier to toggle it. Active ones change how everyone draws or how long turns last.
+              </p>
+            </div>
+
+            {/* Custom timers */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label htmlFor="custom-draw" className="text-xs font-semibold text-ink/50">
+                  Custom draw seconds (10–300)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    id="custom-draw"
+                    type="number"
+                    min="10"
+                    max="300"
+                    value={customDraw}
+                    onChange={(event) => setCustomDraw(event.target.value)}
+                    className="w-20 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs text-ink outline-none focus:border-ink/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const n = Math.max(10, Math.min(300, Math.round(Number(customDraw) || 60)));
+                      setCustomDraw(String(n));
+                      patchSettings({ drawSeconds: n, untimed: false });
+                    }}
+                    className="rounded-full bg-ink/5 px-3 py-1.5 text-xs font-semibold text-ink/70 hover:bg-ink/10"
+                  >
+                    Set
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="custom-guess" className="text-xs font-semibold text-ink/50">
+                  Custom guess seconds (10–180)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    id="custom-guess"
+                    type="number"
+                    min="10"
+                    max="180"
+                    value={customGuess}
+                    onChange={(event) => setCustomGuess(event.target.value)}
+                    className="w-20 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs text-ink outline-none focus:border-ink/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const n = Math.max(10, Math.min(180, Math.round(Number(customGuess) || 45)));
+                      setCustomGuess(String(n));
+                      patchSettings({ guessSeconds: n });
+                    }}
+                    className="rounded-full bg-ink/5 px-3 py-1.5 text-xs font-semibold text-ink/70 hover:bg-ink/10"
+                  >
+                    Set
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Prompt packs */}
+            <div className="space-y-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/40">
+                Prompt pack
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {Object.entries(PROMPT_PACKS).map(([key, pack]) => {
+                  const owned = isItemOwned(pack, xp, ownedIds);
+                  const active = (settings.promptPack || "default") === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      disabled={!owned}
+                      title={owned ? pack.name : "Unlock this pack in the Points Shop"}
+                      onClick={() => patchSettings({ promptPack: key })}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40 ${
+                        active ? "bg-ink text-paper" : "bg-ink/5 text-ink/60 hover:bg-ink/10"
+                      }`}
+                    >
+                      {!owned && <Lock className="h-3 w-3" />}
+                      {pack.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[0.65rem] text-ink/45">
+                {user
+                  ? "Unlock more themed packs in the Points Shop."
+                  : "Sign in and unlock themed prompt packs in the Points Shop."}
+              </p>
+            </div>
+
+            {/* Custom prompt list */}
+            <div className="space-y-2">
+              <label htmlFor="custom-prompts" className="text-xs font-semibold text-ink/50">
+                Custom prompt list (optional)
+              </label>
+              <textarea
+                id="custom-prompts"
+                value={customPromptsText}
+                onChange={(event) => setCustomPromptsText(event.target.value)}
+                rows={3}
+                maxLength={2400}
+                placeholder="One prompt per line, e.g. A cat riding a Roomba"
+                className="w-full rounded-xl border border-ink/15 bg-white p-2 text-xs text-ink outline-none focus:border-ink/40"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[0.65rem] text-ink/45">
+                  {(settings.customPrompts || []).length} custom prompt(s) saved. Used for bots and auto-prompts.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const list = customPromptsText
+                      .split(/[\n,]+/)
+                      .map((value) => value.trim())
+                      .filter(Boolean)
+                      .slice(0, 30);
+                    setCustomPromptsText(list.join("\n"));
+                    patchSettings({ customPrompts: list });
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink/5 px-3 py-1.5 text-xs font-semibold text-ink/70 hover:bg-ink/10"
+                >
+                  <Sparkles className="h-3 w-3" /> Save list
+                </button>
+              </div>
             </div>
 
             <button

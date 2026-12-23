@@ -1,14 +1,32 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Check, Copy, Users } from "lucide-react";
+import { Check, Copy, Users, Volume2, VolumeX } from "lucide-react";
 import AccountLink from "@/components/AccountLink";
+import { sfx } from "@/lib/relay/sfx";
+import { titleName } from "@/lib/progression";
 import RoomQr from "./RoomQr";
 import HostPlayersDialog from "./HostPlayersDialog";
 
 export default function GameShell({ code, state, send, phase, children }) {
   const [copied, setCopied] = useState(false);
   const [playersOpen, setPlayersOpen] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
   const isHost = !!state?.you?.isHost;
+
+  useEffect(() => {
+    setSoundOn(sfx.isEnabled());
+  }, []);
+
+  useEffect(() => {
+    if (phase) sfx.pop();
+  }, [phase]);
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    sfx.setEnabled(next);
+    if (next) sfx.pop();
+  };
 
   const copyLink = async () => {
     const url = `${window.location.origin}/room/${code}`;
@@ -36,8 +54,26 @@ export default function GameShell({ code, state, send, phase, children }) {
             {phase}
           </span>
         )}
+        {state?.you?.isSaboteur && (
+          <span className="hidden shrink-0 rounded-full bg-berry/15 px-2.5 py-1 text-[0.6rem] font-bold uppercase tracking-[0.14em] text-berry sm:inline">
+            You are the Secret Saboteur
+          </span>
+        )}
+        {state?.you?.title && (
+          <span className="hidden shrink-0 rounded-full bg-grape/10 px-2.5 py-1 text-[0.6rem] font-bold uppercase tracking-[0.14em] text-grape md:inline">
+            {titleName(state.you.title) || state.you.title}
+          </span>
+        )}
 
         <div className="ml-auto flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleSound}
+            aria-label={soundOn ? "Mute sound effects" : "Turn on sound effects"}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-ink/15 bg-white text-ink/60 transition hover:border-ink/35 hover:text-ink"
+          >
+            {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+          </button>
           {isHost && (
             <button
               type="button"

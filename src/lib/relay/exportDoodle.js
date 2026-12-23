@@ -39,6 +39,96 @@ export function downloadDoodle(doodle) {
 }
 
 /** One contact sheet with every doodle on it, so a whole game downloads at once. */
+function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = String(text || "").split(/\s+/);
+  let line = "";
+  let cursor = y;
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, x, cursor);
+      cursor += lineHeight;
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, x, cursor);
+  return cursor + lineHeight;
+}
+
+/** Renders a whole prompt -> drawing -> guess chain onto one shareable image. */
+export function renderChainCanvas(book, nameOf = () => "Someone") {
+  const pages = book?.pages || [];
+  const width = 900;
+  const pad = 32;
+  const innerWidth = width - pad * 2;
+  const blocks = pages.map((page) => (page.kind === "draw" ? 340 : 104));
+  const height = pad * 2 + 64 + blocks.reduce((sum, h) => sum + h + 16, 0) + 24;
+  const canvas = makeCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#FAF9FF";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = "#2C2249";
+  ctx.font = "700 28px system-ui, sans-serif";
+  ctx.fillText("Doodle Relay", pad, pad + 26);
+  ctx.font = "500 15px system-ui, sans-serif";
+  ctx.fillStyle = "#6B6482";
+  ctx.fillText("The chain, from prompt to final guess", pad, pad + 50);
+  let y = pad + 68;
+  pages.forEach((page, i) => {
+    const blockHeight = blocks[i];
+    ctx.fillStyle = "#FFFFFF";
+    ctx.strokeStyle = "#E4E0F0";
+    ctx.lineWidth = 2;
+    if (typeof ctx.roundRect === "function") {
+      ctx.beginPath();
+      ctx.roundRect(pad, y, innerWidth, blockHeight, 18);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillRect(pad, y, innerWidth, blockHeight);
+      ctx.strokeRect(pad, y, innerWidth, blockHeight);
+    }
+    const action = page.kind === "prompt" ? "wrote the prompt" : page.kind === "draw" ? "drew this" : "guessed";
+    ctx.fillStyle = "#6B6482";
+    ctx.font = "700 12px system-ui, sans-serif";
+    ctx.fillText(`${String(i + 1).padStart(2, "0")} · ${nameOf(page.seat)} ${action}`, pad + 18, y + 24);
+    if (page.kind === "draw") {
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(pad + 18, y + 36, innerWidth - 36, blockHeight - 54);
+      ctx.strokeStyle = "#E4E0F0";
+      ctx.strokeRect(pad + 18, y + 36, innerWidth - 36, blockHeight - 54);
+      ctx.save();
+      ctx.translate(pad + 18, y + 36);
+      paintStrokes(ctx, page.drawing || page.strokes, innerWidth - 36, blockHeight - 54, page.ar);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#2C2249";
+      ctx.font = "700 24px system-ui, sans-serif";
+      wrapText(ctx, `“${page.text || "—"}”`, pad + 18, y + 62, innerWidth - 36, 30);
+    }
+    y += blockHeight + 16;
+  });
+  return canvas;
+}
+
+export function downloadChain(book, nameOf) {
+  const canvas = renderChainCanvas(book, nameOf);
+  downloadCanvas(canvas, "doodle-relay-chain.png");
+}
+
+export async function copyChainImage(book, nameOf) {
+  const canvas = renderChainCanvas(book, nameOf);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Could not render the image");
+  if (!navigator.clipboard || typeof ClipboardItem === "undefined") {
+    throw new Error("Image copy is not supported in this browser");
+  }
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+  return true;
+}
+
 export function downloadDoodleSheet(doodles) {
   const items = (doodles || []).slice(0, 24);
   if (!items.length) return;

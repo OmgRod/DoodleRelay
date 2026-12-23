@@ -148,6 +148,8 @@ export default function useRoom(code) {
       name: displayName,
       userId: user.id,
       profileImage: user.profileImage || null,
+      equippedTitle: user.equipped?.title || null,
+      equippedFrame: user.equipped?.frame || "none",
     });
   }, [code, isLoadingAuth, user]);
 

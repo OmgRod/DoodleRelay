@@ -4,7 +4,19 @@ import { initialsOf } from "@/lib/relay/tones";
 
 const ACTIONS = { prompt: "wrote the prompt", draw: "drew this", guess: "guessed" };
 
-export default function RevealStep({ page, index, total, name, tone, isOrigin }) {
+export default function RevealStep({
+  page,
+  index,
+  total,
+  name,
+  tone,
+  isOrigin,
+  spotMode = false,
+  spotKey = null,
+  spotVotes = {},
+  mySpotVote = null,
+  onSpotVote = null,
+}) {
   const last = index === total - 1;
 
   return (
@@ -46,9 +58,31 @@ export default function RevealStep({ page, index, total, name, tone, isOrigin })
         </div>
 
         {page.kind === "draw" ? (
-          <div className="relative mt-2 h-40 overflow-hidden rounded-xl border border-ink/10 bg-[#FAFAFF] sm:h-56">
-            <StrokeBoard strokes={page.drawing} ar={page.ar} />
-          </div>
+          <>
+            <div className="relative mt-2 h-40 overflow-hidden rounded-xl border border-ink/10 bg-[#FAFAFF] sm:h-56">
+              <StrokeBoard strokes={page.drawing} ar={page.ar} />
+            </div>
+            {spotMode && spotKey && onSpotVote && (
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSpotVote(spotKey)}
+                  className={`rounded-full px-3 py-1 text-[0.65rem] font-semibold transition ${
+                    mySpotVote === spotKey
+                      ? "bg-berry text-white"
+                      : "border border-ink/15 bg-white text-ink/60 hover:border-ink/35 hover:text-ink"
+                  }`}
+                >
+                  {mySpotVote === spotKey ? "Your bot vote" : "Vote: this is a bot"}
+                </button>
+                {spotVotes?.[spotKey] > 0 && (
+                  <span className="text-[0.65rem] font-semibold text-ink/45">
+                    {spotVotes[spotKey]} bot vote{spotVotes[spotKey] === 1 ? "" : "s"}
+                  </span>
+                )}
+              </div>
+            )}
+          </>
         ) : (
           <p className="mt-1.5 font-display text-base font-semibold leading-snug text-ink sm:text-lg">
             “{page.text || "—"}”

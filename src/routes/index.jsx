@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Pencil, Sparkles, Users, Smartphone, Zap } from "lucide-react";
+import { ArrowRight, Pencil, Sparkles, Users, Smartphone, Zap, ShoppingBag, Gamepad2 } from "lucide-react";
 import { toast } from "sonner";
 import TopNav from "@/components/TopNav";
 import JoinForm from "@/components/home/JoinForm";
@@ -102,10 +102,27 @@ function Home() {
                 <JoinForm />
               </div>
 
-              <p className="mt-5 flex items-center gap-2 text-sm text-ink/45">
-                <Smartphone className="h-4 w-4" />
-                No sign-up. Phones, tablets and laptops all play together.
+              <p className="mt-5 flex max-w-lg items-start gap-2 text-sm text-ink/50">
+                <Smartphone className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  Guests jump in instantly — no sign-up needed. Phones, tablets and laptops all play
+                  together. Signing in unlocks XP, Points, custom themes, saved doodles and shop rewards.
+                </span>
               </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Link
+                  to="/solo"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:border-ink/35 hover:text-ink"
+                >
+                  <Gamepad2 className="h-3.5 w-3.5" /> Solo Endless
+                </Link>
+                <Link
+                  to="/shop"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:border-ink/35 hover:text-ink"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5" /> Points Shop
+                </Link>
+              </div>
             </div>
 
             <ChainPreview />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
+import { brushFor, normalizeEquipped } from "@/lib/progression";
 import DoodleCanvas from "./DoodleCanvas";
 import DrawToolbar from "./DrawToolbar";
 import GameStage from "./GameStage";
@@ -18,9 +19,25 @@ export default function DrawPhase({ state, assignment, send, code }) {
   const strokesRef = useRef(strokes);
   const arRef = useRef(ar);
   const { user } = useAuth();
+  const settings = state?.settings || {};
+  const brushKey = normalizeEquipped(user).brush;
+  const brush = brushFor(brushKey);
+  const useHex = brushKey !== "default";
+  const modifiers = {
+    invisibleInk: !!settings.invisibleInk,
+    oneLine: !!settings.oneLine,
+    noUndo: !!settings.noUndo,
+    shakyBrush: !!settings.shakyBrush,
+    mirrorMode: !!settings.mirrorMode,
+  };
+  const effectiveDrawSeconds = settings.untimed ? 0 : settings.cursedTimer ? 18 : settings.drawSeconds || 60;
   strokesRef.current = strokes;
   arRef.current = ar;
   const done = !!assignment?.done || submitted;
+
+  useEffect(() => {
+    if (useHex && typeof color !== "string") setColor(brush.colors[0]);
+  }, [useHex, brush, color]);
 
   useEffect(() => {
     if (done) return undefined;
@@ -61,6 +78,10 @@ export default function DrawPhase({ state, assignment, send, code }) {
           size={size}
           disabled={done}
           onAspect={setAr}
+          invisibleInk={modifiers.invisibleInk}
+          oneLine={modifiers.oneLine}
+          shakyBrush={modifiers.shakyBrush}
+          mirrorMode={modifiers.mirrorMode}
         />
       </div>
       <DrawToolbar
@@ -71,6 +92,9 @@ export default function DrawPhase({ state, assignment, send, code }) {
         onUndo={() => setStrokes((prev) => prev.slice(0, -1))}
         onClear={() => setStrokes([])}
         canUndo={strokes.length > 0}
+        palette={brush.colors}
+        useHex={useHex}
+        noUndo={modifiers.noUndo}
       />
     </>
   );
@@ -118,7 +142,7 @@ export default function DrawPhase({ state, assignment, send, code }) {
         label={assignment?.stageLabel || "Draw this"}
         value={assignment?.stageValue || `“${assignment?.prompt || "…"}”`}
         deadline={assignment?.deadline}
-        seconds={state.settings.drawSeconds}
+        seconds={effectiveDrawSeconds}
         tone="berry"
       />
       <GameStage board={board} side={side} />

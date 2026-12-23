@@ -1,6 +1,5 @@
 node_modules
 .git
-.wrangler
 .output
 dist
 *.db

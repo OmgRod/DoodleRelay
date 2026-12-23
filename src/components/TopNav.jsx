@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { Link } from "@tanstack/react-router";
-import { Bell, Menu, Search, X } from "lucide-react";
+import { Bell, Menu, Search, X, ShoppingBag, Gamepad2, Star } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import UserAvatar from "@/components/account/UserAvatar";
 
@@ -174,6 +174,32 @@ export default function TopNav() {
           >
             <Search className="h-3.5 w-3.5" /> Explore
           </Link>
+          <Link
+            to="/solo"
+            onClick={() => { setOpen(false); setNotifOpen(false); }}
+            className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:border-ink/35 hover:text-ink"
+          >
+            <Gamepad2 className="h-3.5 w-3.5" /> Solo
+          </Link>
+          <Link
+            to="/shop"
+            onClick={() => { setOpen(false); setNotifOpen(false); }}
+            className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:border-ink/35 hover:text-ink"
+          >
+            <ShoppingBag className="h-3.5 w-3.5" /> Shop
+          </Link>
+
+          {user && (
+            <Link
+              to="/shop"
+              onClick={() => { setOpen(false); setNotifOpen(false); }}
+              title={`Level ${user.level || 1} · ${user.points || 0} Points`}
+              className="inline-flex items-center gap-1 rounded-full bg-sunny/20 px-2.5 py-1.5 text-xs font-bold text-ink"
+            >
+              <Star className="h-3.5 w-3.5 text-grape" /> Lv {user.level || 1}
+              <span className="font-medium text-ink/60">· {user.points || 0} pts</span>
+            </Link>
+          )}
 
           {user && (
             <div className="relative" ref={notifRef}>
@@ -386,6 +412,20 @@ export default function TopNav() {
               className="inline-flex items-center gap-2 text-sm font-medium text-ink/80"
             >
               Explore Doodles
+            </Link>
+            <Link
+              to="/solo"
+              onClick={() => setOpen(false)}
+              className="inline-flex items-center gap-2 text-sm font-medium text-ink/80"
+            >
+              Solo Endless
+            </Link>
+            <Link
+              to="/shop"
+              onClick={() => setOpen(false)}
+              className="inline-flex items-center gap-2 text-sm font-medium text-ink/80"
+            >
+              Points Shop{user ? ` · Level ${user.level || 1} · ${user.points || 0} pts` : ""}
             </Link>
             {user ? (
               <div onClick={() => setOpen(false)}>

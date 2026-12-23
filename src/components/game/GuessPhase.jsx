@@ -79,7 +79,7 @@ export default function GuessPhase({ state, assignment, send }) {
         label="Guess it"
         value="What on earth is this?"
         deadline={assignment?.deadline}
-        seconds={state.settings.guessSeconds}
+        seconds={state.settings.untimed ? 0 : state.settings.cursedTimer ? 15 : state.settings.guessSeconds}
         tone="ocean"
       />
       <GameStage board={board} side={side} />

@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import PromptArt from "./PromptArt";
 import StageBar from "./StageBar";
 import WaitingPanel from "./WaitingPanel";
-import { randomSuggestion } from "@/lib/relay/prompts";
+import { promptBankForPack } from "@/lib/relay/prompts";
 import { hasProfanity } from "@/lib/profanity";
 
 export default function PromptPhase({ state, assignment, send }) {
@@ -13,6 +13,16 @@ export default function PromptPhase({ state, assignment, send }) {
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const done = !!assignment?.done || submitted;
+  const settings = state?.settings || {};
+  const custom = Array.isArray(settings.customPrompts) ? settings.customPrompts : [];
+  const bank = custom.length ? custom : promptBankForPack(settings.promptPack || "default");
+  const nextSuggestion = () => {
+    for (let i = 0; i < 20; i++) {
+      const pick = bank[Math.floor(Math.random() * bank.length)];
+      if (pick && pick !== text) return pick;
+    }
+    return bank[0] || "A mystery doodle";
+  };
 
   const submit = (event) => {
     event.preventDefault();
@@ -81,7 +91,7 @@ export default function PromptPhase({ state, assignment, send }) {
                 <button
                   type="button"
                   onClick={() => {
-                    setText(randomSuggestion(text));
+                    setText(nextSuggestion());
                     if (error) setError("");
                   }}
                   className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 px-3 py-2 text-xs font-semibold text-ink/70 transition hover:border-ink/40 hover:text-ink"

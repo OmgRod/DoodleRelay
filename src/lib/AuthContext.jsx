@@ -1,7 +1,8 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { currentUrl } from "@/lib/authReturnTo";
+import { applyTheme } from "@/lib/progression";
 
 /**
  * The visitor, resolved once per page load and cached in the router's QueryClient:
@@ -40,6 +41,10 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
   const { data, error, isPending } = useQuery(authQuery);
+
+  useEffect(() => {
+    if (data?.user?.equipped?.theme) applyTheme(data.user.equipped.theme);
+  }, [data?.user?.equipped?.theme]);
 
   const value = useMemo(
     () => ({

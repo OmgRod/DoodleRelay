@@ -35,6 +35,16 @@ import {
 import { startOAuthSignIn, readOAuthToken, clearAuthJsCookies, secureCookieHeader } from "@/lib/authjs.server";
 import { isOfficialRoom } from "../../../../../shims/sdk/actors.js";
 import { isOwnerEmail } from "@/lib/admin.server";
+import {
+  ALL_ITEMS,
+  REWARD_RATES,
+  SOLO_STREAK_CAP,
+  computeRewardBreakdown,
+  levelProgress,
+  normalizeEquipped,
+  pointMultiplierForXp,
+  isItemOwned,
+} from "@/lib/progression";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -197,10 +207,13 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (typeof permissions === "string") {
             try { permissions = JSON.parse(permissions); } catch { /* ignore */ }
           }
-          const oauthAccounts = await db.OAuthAccount.findMany({
-            where: { userId: user.id },
-            select: { provider: true, email: true },
-          });
+          const [oauthAccounts, unlocks] = await Promise.all([
+            db.OAuthAccount.findMany({
+              where: { userId: user.id },
+              select: { provider: true, email: true },
+            }),
+            db.UserUnlock.findMany({ where: { userId: user.id }, select: { itemId: true } }),
+          ]);
           return json({
             user: {
               id: user.id,
@@ -213,6 +226,13 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               showDoodles: user.showDoodles ?? true,
               showStats: user.showStats ?? true,
               likesPublic: user.likesPublic ?? true,
+              xp: user.xp || 0,
+              level: levelProgress(user.xp || 0).level,
+              points: user.points || 0,
+              crowns: user.crowns || 0,
+              levelProgress: levelProgress(user.xp || 0),
+              equipped: normalizeEquipped(user),
+              ownedIds: unlocks.map((u) => u.itemId),
               hasPassword: !!user.passwordHash,
               linkedProviders: oauthAccounts.map((a) => a.provider),
               role: user.role,
@@ -346,6 +366,62 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           });
         }
 
+        if (path === "progression") {
+          if (!user) return errorResponse("Unauthorized", 401);
+          const db = await getPrisma();
+          const rewards = await db.MatchReward.findMany({
+            where: { userId: user.id },
+            orderBy: { created_at: "desc" },
+            take: 30,
+          });
+          return json({
+            xp: user.xp || 0,
+            points: user.points || 0,
+            crowns: user.crowns || 0,
+            levelProgress: levelProgress(user.xp || 0),
+            equipped: normalizeEquipped(user),
+            rewards: rewards.map((r) => ({
+              id: r.id,
+              roomCode: r.roomCode,
+              xp: r.xp,
+              points: r.points,
+              crowns: r.crowns,
+              breakdown: r.breakdown,
+              created_at: r.created_at,
+            })),
+          });
+        }
+
+        if (path.startsWith("solo-doodle")) {
+          const url = new URL(request.url);
+          const style = url.searchParams.get("style") || "any";
+          const exclude = url.searchParams.get("exclude") || "";
+          const aiBase = process.env.AI_BASE_URL || "http://127.0.0.1:7865";
+          try {
+            const res = await fetch(
+              `${aiBase}/cache/random-doodle?style=${encodeURIComponent(style)}&exclude=${encodeURIComponent(exclude)}`,
+              { signal: AbortSignal.timeout(4000) },
+            );
+            if (!res.ok) return errorResponse("No solo doodle available", 502);
+            const data = await res.json();
+            const paths = Array.isArray(data.paths) ? data.paths : [];
+            const width = Number(data.width) || 232;
+            const height = Number(data.height) || 216;
+            const strokes = paths.map((path) => ({
+              c: Number(path.color) || 0,
+              s: path.radius === 3 ? 2 : 1,
+              p: (path.points || []).flatMap((pt) => [pt[0] / width, pt[1] / height]),
+            }));
+            return json({
+              prompt: String(data.prompt || ""),
+              strokes,
+              ar: width / height,
+            });
+          } catch {
+            return errorResponse("Solo mode is unavailable right now", 502);
+          }
+        }
+
         if (path.startsWith("search-users")) {
           const url = new URL(request.url);
           const q = (url.searchParams.get("q") || "").trim();
@@ -461,6 +537,8 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               canView: true,
               showDoodles: target.showDoodles ?? true,
               showStats: target.showStats ?? true,
+              crowns: target.crowns || 0,
+              equipped: normalizeEquipped(target),
               isOnline,
               isFollowing,
               isFollowedBy,
@@ -1032,6 +1110,165 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               .catch(() => {});
           }
           return json({ ok: true, user: { id: updated.id, full_name: updated.full_name, bio: updated.bio, profileImage: updated.profileImage } });
+        }
+
+        // ── Match rewards (XP & Points) ──
+        if (path === "game-reward") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const roomCode = String(body.roomCode || "").slice(0, 40);
+          const matchId = String(body.matchId || "").slice(0, 80);
+          if (!roomCode || !matchId) return errorResponse("Missing match reference", 400);
+          const refId = `${roomCode}:${matchId}`;
+          const existing = await db.MatchReward.findUnique({
+            where: { userId_refId: { userId: user.id, refId } },
+          });
+          if (existing) {
+            return json({
+              ok: true,
+              alreadyClaimed: true,
+              xpGain: 0,
+              pointsGain: 0,
+              crownsGain: 0,
+              breakdown: [],
+              xp: user.xp || 0,
+              points: user.points || 0,
+              crowns: user.crowns || 0,
+              levelProgress: levelProgress(user.xp || 0),
+            });
+          }
+          const now = new Date();
+          const last = user.lastDailyBonus ? new Date(user.lastDailyBonus) : null;
+          const sameDay = !!last && last.toISOString().slice(0, 10) === now.toISOString().slice(0, 10);
+          const dailyFirst = !sameDay;
+          const multiplier = pointMultiplierForXp(user.xp || 0);
+          const crownsGain = body.crown && Number(body.crown) > 0 ? 1 : 0;
+          const counts = {
+            prompts: body.counts?.prompts,
+            drawings: body.counts?.drawings,
+            promptIntact: body.counts?.promptIntact,
+            votes: body.counts?.votes,
+          };
+          const reward = computeRewardBreakdown(counts, { dailyFirst, multiplier, crowns: crownsGain });
+          const updated = await db.$transaction(async (tx) => {
+            const saved = await tx.MatchReward.create({
+              data: {
+                userId: user.id,
+                roomCode,
+                refId,
+                xp: reward.xp,
+                points: reward.points,
+                crowns: reward.crowns,
+                breakdown: reward.rows,
+              },
+            });
+            void saved;
+            return tx.User.update({
+              where: { id: user.id },
+              data: {
+                xp: { increment: reward.xp },
+                points: { increment: reward.points },
+                crowns: { increment: reward.crowns },
+                ...(dailyFirst ? { lastDailyBonus: now } : {}),
+              },
+            });
+          });
+          return json({
+            ok: true,
+            xpGain: reward.xp,
+            pointsGain: reward.points,
+            crownsGain: reward.crowns,
+            multiplier,
+            dailyFirst,
+            breakdown: reward.rows,
+            xp: updated.xp,
+            points: updated.points,
+            crowns: updated.crowns,
+            levelProgress: levelProgress(updated.xp),
+          });
+        }
+
+        // ── Solo endless streak reward ──
+        if (path === "solo-reward") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          if (!body.correct) return json({ ok: true, xpGain: 0, pointsGain: 0, breakdown: [] });
+          const streak = Math.max(1, Math.min(SOLO_STREAK_CAP, Math.trunc(Number(body.streak) || 1)));
+          const xpGain = REWARD_RATES.solo_correct.xp + REWARD_RATES.solo_streak.xp * (streak - 1);
+          const pointsGain = REWARD_RATES.solo_correct.points + REWARD_RATES.solo_streak.points * (streak - 1);
+          const updated = await db.User.update({
+            where: { id: user.id },
+            data: { xp: { increment: xpGain }, points: { increment: pointsGain } },
+          });
+          return json({
+            ok: true,
+            xpGain,
+            pointsGain,
+            xp: updated.xp,
+            points: updated.points,
+            levelProgress: levelProgress(updated.xp),
+          });
+        }
+
+        // ── Points shop: buy an item ──
+        if (path === "shop-buy") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const itemId = String(body.itemId || "");
+          const item = ALL_ITEMS[itemId];
+          if (!item || item.source !== "shop" || !item.price) return errorResponse("That item is not for sale", 400);
+          const owned = await db.UserUnlock.findUnique({
+            where: { userId_itemId: { userId: user.id, itemId } },
+          });
+          if (owned) return errorResponse("You already own that item", 400);
+          if ((user.points || 0) < item.price) return errorResponse("Not enough Points", 400);
+          try {
+            const result = await db.$transaction(async (tx) => {
+              const fresh = await tx.User.findUnique({ where: { id: user.id } });
+              if (!fresh || (fresh.points || 0) < item.price) throw new Error("Not enough Points");
+              const updated = await tx.User.update({
+                where: { id: user.id },
+                data: { points: { decrement: item.price } },
+              });
+              await tx.UserUnlock.create({ data: { userId: user.id, itemId } });
+              return updated;
+            });
+            const unlocks = await db.UserUnlock.findMany({ where: { userId: user.id }, select: { itemId: true } });
+            return json({ ok: true, points: result.points, ownedIds: unlocks.map((u) => u.itemId) });
+          } catch (err) {
+            return errorResponse(err.message || "Could not buy that item", 400);
+          }
+        }
+
+        // ── Points shop: equip an owned or unlocked item ──
+        if (path === "shop-equip") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const category = String(body.category || "");
+          const fieldByCategory = {
+            theme: "equippedTheme",
+            brush: "equippedBrush",
+            frame: "equippedFrame",
+            title: "equippedTitle",
+            emoji: "equippedEmojis",
+            promptPack: "equippedPromptPack",
+          };
+          const field = fieldByCategory[category];
+          if (!field) return errorResponse("Unknown item type", 400);
+          const itemId = body.itemId ? String(body.itemId) : null;
+          if (category === "title" && !itemId) {
+            const updated = await db.User.update({ where: { id: user.id }, data: { equippedTitle: null } });
+            return json({ ok: true, equipped: normalizeEquipped(updated) });
+          }
+          const item = itemId ? ALL_ITEMS[itemId] : null;
+          if (!item || item.category !== category) return errorResponse("That item is not available", 400);
+          const unlocks = await db.UserUnlock.findMany({ where: { userId: user.id }, select: { itemId: true } });
+          const ownedIds = unlocks.map((u) => u.itemId);
+          if (!isItemOwned(item, user.xp || 0, ownedIds)) {
+            return errorResponse("Buy or unlock that item first", 400);
+          }
+          const updated = await db.User.update({ where: { id: user.id }, data: { [field]: item.id } });
+          return json({ ok: true, equipped: normalizeEquipped(updated) });
         }
 
         // ── Change password ──
