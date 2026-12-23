@@ -160,11 +160,11 @@ async function createLoginResult(db, user, request) {
   return { access_token: token, user: { id: user.id, email: user.email } };
 }
 
-export const Route = createFileRoute("/api/base44/auth/$path")({
+export const Route = createFileRoute("/api/base44/auth/$")({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
-        const path = params.path || "";
+        const path = String(params._splat || "");
         const user = await getSessionUser(request);
 
         if (path === "me") {
@@ -611,7 +611,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
       },
 
       POST: async ({ request, params }) => {
-        const path = params.path || "";
+        const path = String(params._splat || "");
         const db = await getPrisma();
         const body = await request.json().catch(() => ({}));
 

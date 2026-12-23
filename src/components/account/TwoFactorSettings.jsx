@@ -3,8 +3,15 @@ import { KeyRound, Loader2, Mail, ShieldCheck, Smartphone, Trash2 } from "lucide
 import { startRegistration } from "@simplewebauthn/browser";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { CopyKeyButton, CodeField } from "@/components/auth/MfaParts";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 function authHeaders() {
   const token =
@@ -29,7 +36,7 @@ async function api(path, body) {
 }
 
 // Two-factor authentication settings: authenticator app, passkeys, and email codes
-// (email codes are only offered when the server has Resend configured in .env).
+// (email codes are only offered when the server has email sending configured).
 export default function TwoFactorSettings() {
   const [status, setStatus] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -45,7 +52,9 @@ export default function TwoFactorSettings() {
   const [emailCode, setEmailCode] = useState("");
   const [emailBusy, setEmailBusy] = useState(false);
 
+  const [passkeyOpen, setPasskeyOpen] = useState(false);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyError, setPasskeyError] = useState("");
 
   const load = async () => {
     setLoadError("");
@@ -59,6 +68,12 @@ export default function TwoFactorSettings() {
   useEffect(() => {
     load();
   }, []);
+
+  const closeTotpSetup = () => {
+    if (totpBusy) return;
+    setTotpSetup(null);
+    setTotpCode("");
+  };
 
   const startTotp = async () => {
     setTotpBusy(true);
@@ -89,6 +104,12 @@ export default function TwoFactorSettings() {
     }
   };
 
+  const closeTotpDisable = () => {
+    if (totpBusy) return;
+    setTotpDisableOpen(false);
+    setTotpDisableCode("");
+  };
+
   const disableTotp = async () => {
     if (totpDisableCode.length !== 6) return;
     setTotpBusy(true);
@@ -103,6 +124,13 @@ export default function TwoFactorSettings() {
     } finally {
       setTotpBusy(false);
     }
+  };
+
+  const closeEmail = () => {
+    if (emailBusy) return;
+    setEmailAction(null);
+    setEmailToken("");
+    setEmailCode("");
   };
 
   const startEmail = async (action) => {
@@ -136,21 +164,34 @@ export default function TwoFactorSettings() {
     }
   };
 
+  const openPasskey = () => {
+    setPasskeyError("");
+    setPasskeyOpen(true);
+  };
+
+  const closePasskey = () => {
+    if (passkeyBusy) return;
+    setPasskeyOpen(false);
+    setPasskeyError("");
+  };
+
   const addPasskey = async () => {
     if (typeof window === "undefined" || !window.PublicKeyCredential) {
-      toast.error("This browser does not support passkeys.");
+      setPasskeyError("This browser does not support passkeys.");
       return;
     }
+    setPasskeyError("");
     setPasskeyBusy(true);
     try {
       const optionsData = await api("passkeys/register-options", {});
       const response = await startRegistration({ optionsJSON: optionsData.options });
       await api("passkeys/register-verify", { response, token: optionsData.token, name: "Passkey" });
       await load();
+      setPasskeyOpen(false);
       toast.success("Passkey added");
     } catch (err) {
       const message = err?.name === "NotAllowedError" ? "Passkey setup was cancelled." : err.message || "Could not add the passkey.";
-      toast.error(message);
+      setPasskeyError(message);
     } finally {
       setPasskeyBusy(false);
     }
@@ -194,86 +235,18 @@ export default function TwoFactorSettings() {
                 <Button type="button" size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-xs" disabled={totpBusy} onClick={startTotp}>
                   {totpBusy && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} Enable
                 </Button>
-              ) : !totpDisableOpen ? (
-                <Button type="button" size="sm" variant="ghost" className="h-7 rounded-full px-2.5 text-xs" onClick={() => setTotpDisableOpen(true)}>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 rounded-full px-2.5 text-xs"
+                  onClick={() => { setTotpDisableCode(""); setTotpDisableOpen(true); }}
+                >
                   Disable
                 </Button>
-              ) : null}
+              )}
             </div>
-
-            {totpSetup && (
-              <div className="mt-4 space-y-3 border-t border-border pt-4">
-                <div className="flex flex-col items-center gap-2 text-xs">
-                  <p className="font-medium">Scan this QR code with your authenticator app</p>
-                  {totpSetup.qr_code && (
-                    <img src={totpSetup.qr_code} alt="Authenticator QR code" className="h-36 w-36 rounded-lg border border-border bg-white p-1" />
-                  )}
-                  <p className="text-muted-foreground">Can't scan it? Enter this key:</p>
-                  <code className="break-all rounded-lg border border-border bg-background px-3 py-1.5 text-center font-mono tracking-wider">
-                    {totpSetup.secret_formatted}
-                  </code>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="totp-setup-code" className="text-xs">Code from the app</Label>
-                  <Input
-                    id="totp-setup-code"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    placeholder="123456"
-                    value={totpCode}
-                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
-                    className="h-9 max-w-[10rem] font-mono"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button type="button" size="sm" className="h-8 rounded-full text-xs" disabled={totpBusy || totpCode.length !== 6} onClick={enableTotp}>
-                    {totpBusy && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} Verify &amp; turn on
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8 rounded-full text-xs"
-                    disabled={totpBusy}
-                    onClick={() => { setTotpSetup(null); setTotpCode(""); }}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {status.totpEnabled && totpDisableOpen && (
-              <div className="mt-4 space-y-2 border-t border-border pt-4">
-                <Label htmlFor="totp-disable-code" className="text-xs">Enter a current code from your app to turn it off</Label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input
-                    id="totp-disable-code"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    placeholder="123456"
-                    value={totpDisableCode}
-                    onChange={(e) => setTotpDisableCode(e.target.value.replace(/\D/g, ""))}
-                    className="h-9 max-w-[10rem] font-mono"
-                  />
-                  <Button type="button" size="sm" variant="destructive" className="h-8 rounded-full text-xs" disabled={totpBusy || totpDisableCode.length !== 6} onClick={disableTotp}>
-                    {totpBusy && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} Turn off
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 rounded-full text-xs"
-                    disabled={totpBusy}
-                    onClick={() => { setTotpDisableOpen(false); setTotpDisableCode(""); }}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Passkeys */}
@@ -290,7 +263,7 @@ export default function TwoFactorSettings() {
                   </div>
                 </div>
               </div>
-              <Button type="button" size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-xs" disabled={passkeyBusy} onClick={addPasskey}>
+              <Button type="button" size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-xs" disabled={passkeyBusy} onClick={openPasskey}>
                 {passkeyBusy && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} Add passkey
               </Button>
             </div>
@@ -339,42 +312,142 @@ export default function TwoFactorSettings() {
                   {status.emailEnabled ? "Disable" : "Enable"}
                 </Button>
               </div>
-              {emailAction && (
-                <div className="mt-4 space-y-2 border-t border-border pt-4">
-                  <Label htmlFor="email-mfa-code" className="text-xs">
-                    Enter the 6-digit code we sent to your email {emailAction === "enable" ? "to turn email codes on" : "to turn email codes off"}
-                  </Label>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Input
-                      id="email-mfa-code"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      placeholder="123456"
-                      value={emailCode}
-                      onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, ""))}
-                      className="h-9 max-w-[10rem] font-mono"
-                    />
-                    <Button type="button" size="sm" className="h-8 rounded-full text-xs" disabled={emailBusy || emailCode.length !== 6} onClick={finishEmail}>
-                      {emailBusy && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} Confirm
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 rounded-full text-xs"
-                      disabled={emailBusy}
-                      onClick={() => { setEmailAction(null); setEmailToken(""); setEmailCode(""); }}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>
       )}
+
+      {/* Authenticator setup dialog */}
+      <Dialog open={!!totpSetup} onOpenChange={(open) => { if (!open) closeTotpSetup(); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Set up authenticator app</DialogTitle>
+            <DialogDescription>
+              Scan the QR code with your authenticator app, or enter the setup key by hand. Then enter the 6-digit code it shows.
+            </DialogDescription>
+          </DialogHeader>
+          {totpSetup && (
+            <div className="space-y-4">
+              <div className="flex flex-col items-center gap-2 text-xs">
+                {totpSetup.qr_code && (
+                  <img src={totpSetup.qr_code} alt="Authenticator QR code" className="h-44 w-44 rounded-lg border border-border bg-white p-1" />
+                )}
+                <p className="text-muted-foreground">Can't scan it? Enter this key:</p>
+                <div className="flex items-center gap-1 rounded-lg border border-border bg-background px-3 py-1.5">
+                  <code className="break-all text-center font-mono tracking-wider">{totpSetup.secret_formatted}</code>
+                  <CopyKeyButton text={totpSetup.secret_formatted} />
+                </div>
+              </div>
+              <CodeField
+                id="totp-setup-code"
+                label="Code from the app"
+                value={totpCode}
+                onChange={setTotpCode}
+                onComplete={enableTotp}
+              />
+            </div>
+          )}
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" className="rounded-full" disabled={totpBusy} onClick={closeTotpSetup}>
+              Cancel
+            </Button>
+            <Button type="button" className="rounded-full" disabled={totpBusy || totpCode.length !== 6} onClick={enableTotp}>
+              {totpBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Verify &amp; turn on
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Authenticator disable dialog */}
+      <Dialog open={totpDisableOpen} onOpenChange={(open) => { if (!open) closeTotpDisable(); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Turn off authenticator app?</DialogTitle>
+            <DialogDescription>
+              Enter a current 6-digit code from your authenticator app to turn it off.
+            </DialogDescription>
+          </DialogHeader>
+          <CodeField
+            id="totp-disable-code"
+            label="Code from the app"
+            value={totpDisableCode}
+            onChange={setTotpDisableCode}
+            onComplete={disableTotp}
+          />
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" className="rounded-full" disabled={totpBusy} onClick={closeTotpDisable}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" className="rounded-full" disabled={totpBusy || totpDisableCode.length !== 6} onClick={disableTotp}>
+              {totpBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Turn off
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Email codes dialog */}
+      <Dialog open={!!emailAction} onOpenChange={(open) => { if (!open) closeEmail(); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{emailAction === "disable" ? "Turn off email codes?" : "Turn on email codes"}</DialogTitle>
+            <DialogDescription>
+              Enter the 6-digit code we sent to your account email address
+              {emailAction === "disable" ? " to turn email codes off." : " to turn email codes on."}
+            </DialogDescription>
+          </DialogHeader>
+          <CodeField
+            id="email-mfa-code"
+            label="Code from your email"
+            value={emailCode}
+            onChange={setEmailCode}
+            onComplete={finishEmail}
+          />
+          <div className="text-center text-xs text-muted-foreground">
+            Didn't get the code?{" "}
+            <button
+              type="button"
+              disabled={emailBusy}
+              onClick={() => startEmail(emailAction)}
+              className="font-semibold text-foreground hover:underline disabled:opacity-50"
+            >
+              Send a new code
+            </button>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" className="rounded-full" disabled={emailBusy} onClick={closeEmail}>
+              Cancel
+            </Button>
+            <Button type="button" className="rounded-full" disabled={emailBusy || emailCode.length !== 6} onClick={finishEmail}>
+              {emailBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Passkey dialog */}
+      <Dialog open={passkeyOpen} onOpenChange={(open) => { if (!open) closePasskey(); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add a passkey</DialogTitle>
+            <DialogDescription>
+              Use your device's fingerprint, face, screen lock, or a security key to sign in. Your browser will ask you to create the passkey.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-xl border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+            Your passkey stays on your device. You can remove it here at any time.
+          </div>
+          {passkeyError && <p role="alert" className="text-sm text-destructive">{passkeyError}</p>}
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" className="rounded-full" disabled={passkeyBusy} onClick={closePasskey}>
+              Cancel
+            </Button>
+            <Button type="button" className="rounded-full" disabled={passkeyBusy} onClick={addPasskey}>
+              {passkeyBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              {passkeyBusy ? "Waiting for your device…" : "Create passkey"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
