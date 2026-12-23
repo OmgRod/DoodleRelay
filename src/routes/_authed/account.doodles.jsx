@@ -13,7 +13,7 @@ const asItems = (page) => (Array.isArray(page) ? page : page?.items || []);
 
 export const Route = createFileRoute("/_authed/account/doodles")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Your Doodles — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Your Doodles - Doodle Relay" }] }),
   loader: async () => {
     const result = await listMyDoodles({ data: { page: 1, pageSize: 24 } });
     const games = asItems(await base44.entities.GameRecord.list("-created_date", 60));
@@ -50,7 +50,7 @@ function DoodlesPage() {
         month: "short",
         year: "numeric",
       })
-    : "—";
+    : "-";
 
   const totalCount = Number(total || 0);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));

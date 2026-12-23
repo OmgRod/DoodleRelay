@@ -6,7 +6,7 @@ import TopNav from "@/components/TopNav";
 
 export const Route = createFileRoute("/_authed/account")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Your Account — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Your Account - Doodle Relay" }] }),
   component: AccountLayout,
 });
 

@@ -9,7 +9,7 @@ import { deleteMyAccount } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/account/settings")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Account Settings — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Account Settings - Doodle Relay" }] }),
   component: AccountSettingsPage,
 });
 

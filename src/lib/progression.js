@@ -154,14 +154,23 @@ export function itemIdFor(group, key) {
   return Object.values(map[group] || {}).find((it) => it.id === key)?.id || null;
 }
 
-/** Catalog key from an equipped stored id. */
+/** Catalog key from an equipped stored item id or catalog key. */
 export function keyFromItemId(group, id) {
-  if (!id) return group === "title" ? null : "none";
-  const map = { theme: THEMES, brush: BRUSHES, frame: FRAMES, emoji: EMOJI_PACKS, promptPack: PROMPT_PACKS, title: TITLES };
-  for (const [key, item] of Object.entries(map[group] || {})) {
-    if (item.id === id) return group === "title" ? item.id : key;
+  if (group === "title") {
+    if (!id) return null;
+    if (TITLES[id]) return id;
+    return Object.values(TITLES).find((item) => item.id === id)?.id || null;
   }
-  return group === "title" ? null : "default";
+  const map = { theme: THEMES, brush: BRUSHES, frame: FRAMES, emoji: EMOJI_PACKS, promptPack: PROMPT_PACKS };
+  const entries = map[group] || {};
+  const fallback = DEFAULT_EQUIPPED[group] || "default";
+  if (!id) return fallback;
+  // Older rows store the catalog key (for example "light"); newer rows store the item id.
+  if (entries[id]) return id;
+  for (const [key, item] of Object.entries(entries)) {
+    if (item.id === id) return key;
+  }
+  return fallback;
 }
 
 export function isUnlockedByLevel(item, xp) {
@@ -185,12 +194,12 @@ export function pointMultiplier(xp) {
 
 export function normalizeEquipped(user) {
   return {
-    theme: keyFromItemId("theme", user?.equippedTheme || "theme-light") || "light",
-    brush: keyFromItemId("brush", user?.equippedBrush || "brush-default") || "default",
-    frame: keyFromItemId("frame", user?.equippedFrame || "frame-none") || "none",
+    theme: keyFromItemId("theme", user?.equippedTheme),
+    brush: keyFromItemId("brush", user?.equippedBrush),
+    frame: keyFromItemId("frame", user?.equippedFrame),
     title: user?.equippedTitle || null,
-    emoji: keyFromItemId("emoji", user?.equippedEmojis || "emoji-default") || "default",
-    promptPack: keyFromItemId("promptPack", user?.equippedPromptPack || "promptpack-default") || "default",
+    emoji: keyFromItemId("emoji", user?.equippedEmojis),
+    promptPack: keyFromItemId("promptPack", user?.equippedPromptPack),
   };
 }
 
@@ -261,8 +270,9 @@ export function applyTheme(themeKey) {
   const root = document.documentElement;
   const key = ["light", "dark", "retro", "pastel", "oled"].includes(themeKey) ? themeKey : "light";
   root.classList.remove("dark", "theme-retro", "theme-pastel", "theme-oled");
-  if (key === "dark") root.classList.add("dark");
-  else if (key !== "light") root.classList.add(`theme-${key}`);
+  // OLED is a dark surface theme, so it needs the dark utility overrides too.
+  if (key === "dark" || key === "oled") root.classList.add("dark");
+  if (key === "retro" || key === "pastel" || key === "oled") root.classList.add(`theme-${key}`);
   try {
     window.localStorage.setItem("doodlerelay_theme", key);
   } catch { /* ignore */ }

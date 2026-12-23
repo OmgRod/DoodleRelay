@@ -4,7 +4,7 @@ import { listMyLikedDoodles } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/account/likes")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Liked Doodles — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Liked Doodles - Doodle Relay" }] }),
   loader: async () => {
     const likedResult = await listMyLikedDoodles({ data: {} }).catch(() => ({ doodles: [] }));
     return { liked: likedResult.doodles || [] };

@@ -4,7 +4,7 @@ import ProgressionCard from "@/components/account/ProgressionCard";
 
 export const Route = createFileRoute("/_authed/account/affiliate")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Affiliate & Points — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Affiliate & Points - Doodle Relay" }] }),
   component: AffiliatePage,
 });
 

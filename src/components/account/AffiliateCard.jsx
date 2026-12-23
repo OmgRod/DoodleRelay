@@ -64,7 +64,7 @@ export default function AffiliateCard() {
 
   const share = async () => {
     if (!link) return;
-    const message = `Come play Doodle Relay with me — it's a free multiplayer drawing game where prompts turn into silly doodles. Sign up with my link and we both get +${reward.xp} XP and +${reward.points} Points!`;
+    const message = `Come play Doodle Relay with me - it's a free multiplayer drawing game where prompts turn into silly doodles. Sign up with my link and we both get +${reward.xp} XP and +${reward.points} Points!`;
     if (navigator.share) {
       try {
         await navigator.share({ title: "Doodle Relay", text: message, url: link });
