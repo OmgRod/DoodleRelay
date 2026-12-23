@@ -26,25 +26,49 @@ async function getPrisma() {
 // ── AI server (local) ──────────────────────────────────────────────────────────
 
 const AI_BASE_URL = process.env.AI_BASE_URL || "http://127.0.0.1:7865";
+const DRAW_WIDTH = 232;
+const DRAW_HEIGHT = 216;
+
+/** The app sends a full drawing instruction; the local AI server wants the prompt itself. */
+function extractPrompt(raw) {
+  const text = String(raw || "");
+  const match = /^"(.+)"$/m.exec(text);
+  return (match ? match[1] : text).trim();
+}
 
 async function invokeLLM({ prompt }) {
+  const cleanPrompt = extractPrompt(prompt);
   const res = await fetch(`${AI_BASE_URL}/draw`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, width: 232, height: 216, steps: 4 }),
+    body: JSON.stringify({ prompt: cleanPrompt, width: DRAW_WIDTH, height: DRAW_HEIGHT, steps: 4 }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(`AI server error: ${res.status} ${body}`);
   }
   const data = await res.json();
-  const paths = Array.isArray(data.paths) ? data.paths : [];
-  const strokes = paths.map((path) => ({
-    c: path.color ?? 0,
-    s: path.radius === 3 ? 2 : 1,
-    p: (path.points || []).flatMap((pt) => [pt[0] / 232, pt[1] / 216]),
-  }));
-  return { paths: strokes, ar: 4 / 3 };
+  const rawPaths = Array.isArray(data.paths) ? data.paths : [];
+  // Return the { color, size, points } schema with 0..1 coordinates that the
+  // caller (planBotDoodle -> toStrokes) expects. Cached paths arrive as
+  // { color, radius, points } in DRAW_WIDTH x DRAW_HEIGHT pixels.
+  const paths = rawPaths.map((path) => {
+    if (Array.isArray(path.points)) {
+      return {
+        color: path.color ?? 0,
+        size: path.radius === 3 || path.size === 2 ? 2 : 1,
+        points: path.points.map((pt) => [
+          Math.max(0, Math.min(1, Number(pt[0]) / DRAW_WIDTH)),
+          Math.max(0, Math.min(1, Number(pt[1]) / DRAW_HEIGHT)),
+        ]),
+      };
+    }
+    const flat = Array.isArray(path.p) ? path.p : [];
+    const points = [];
+    for (let i = 0; i + 1 < flat.length; i += 2) points.push([flat[i], flat[i + 1]]);
+    return { color: path.c ?? 0, size: path.s === 2 ? 2 : 1, points };
+  });
+  return { paths, ar: 4 / 3 };
 }
 
 function aiGatewayConnection() {

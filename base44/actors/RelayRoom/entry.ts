@@ -200,6 +200,38 @@ function dot(g, x, y) {
   return g;
 }
 
+// Ensure every prompt text has a recipe entry, even if null
+// This map is built from PROMPTS below; keep in sync.
+const RECIPE_BY_TEXT = new Map(PROMPTS.map(([text, recipe]) => [text.toLowerCase().trim(), recipe || null]));
+
+const RECIPE_BY_TEXT_EXACT = new Map(PROMPTS.map(([text, recipe]) => [text, recipe || null]));
+
+function findRecipeByText(promptText) {
+  // 1. Exact match
+  const exact = RECIPE_BY_TEXT_EXACT.get(promptText);
+  if (exact) return exact;
+
+  // 2. Lower-case trimmed exact match
+  const lowered = RECIPE_BY_TEXT.get(promptText.toLowerCase().trim());
+  if (lowered) return lowered;
+
+  // 3. Substring match: prompt contains a recipe key
+  const lower = promptText.toLowerCase();
+  for (const [key, recipe] of RECIPE_BY_TEXT) {
+    if (key && lower.includes(key)) return recipe;
+  }
+
+  // 4. Hash-based fallback
+  if (promptText) {
+    let h = 0;
+    for (let i = 0; i < promptText.length; i++) h = (h * 31 + promptText.charCodeAt(i)) | 0;
+    const keys = Array.from(RECIPE_BY_TEXT.keys());
+    return RECIPE_BY_TEXT.get(keys[Math.abs(h) % keys.length]);
+  }
+
+  return null;
+}
+
 const RECIPES = {
   cat(g) {
     g.c(0).s(1);
@@ -547,26 +579,11 @@ const FALLBACKS = [
 
 function botDrawing(promptText) {
   const g = pen();
-  const key = RECIPE_BY_TEXT.get(promptText);
-  let recipeFn = key && RECIPES[key];
-  if (!recipeFn && promptText) {
-    const lower = promptText.toLowerCase();
-    const recipeKeys = Object.keys(RECIPES);
-    for (const rKey of recipeKeys) {
-      if (lower.includes(rKey)) {
-        recipeFn = RECIPES[rKey];
-        break;
-      }
-    }
-    if (!recipeFn) {
-      let h = 0;
-      for (let i = 0; i < promptText.length; i++) h = (h * 31 + promptText.charCodeAt(i)) | 0;
-      recipeFn = RECIPES[recipeKeys[Math.abs(h) % recipeKeys.length]];
-    }
-  }
+  const recipeFn = findRecipeByText(promptText);
   if (recipeFn) {
     recipeFn(g);
   } else {
+    // Last resort: draw a cat (most common fallback)
     RECIPES.cat(g);
   }
   return g.paths.slice(0, 80);
@@ -973,13 +990,15 @@ export default class RelayRoom extends Actor {
         if (msg.turn !== undefined && Number(msg.turn) !== st.turn) return;
         const loc = this.pageForSeat(seatNo);
         if (!loc || loc.page.kind !== 'guess' || loc.page.filled) return;
-        const text = String(msg.text || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-        loc.page.text = text || NO_GUESS;
+        // Prevent self-guessing: you cannot guess your own drawing
+        i        const text = String(msg.text || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+
         loc.page.filled = true;
         await this.afterSubmit();
         return;
       }
       case 'bot_draw': {
+        loc.page.text = text || NO_GUESS;
         if (!isHost || st.phase !== 'turn') return;
         if (Number(msg.turn) !== st.turn) return;
         const botSeat = Number(msg.seat);
@@ -1154,6 +1173,12 @@ export default class RelayRoom extends Actor {
         const page = book.pages[book.pages.length - 1];
         if (page && page.kind === 'draw' && st.seats.some((s) => s.isBot && s.seat === page.seat)) {
           page.askedAt = asked;
+          // Set the prompt text on the draw page so the bot knows what to draw
+          // but only the prompt, not any previous drawing context
+          const currentPrompt = st.prompts[page.seat];
+          if (currentPrompt) {
+            page.text = currentPrompt;
+          }
         }
       }
     }

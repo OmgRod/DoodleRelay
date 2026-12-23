@@ -47,18 +47,33 @@ function toStrokes(raw) {
   let budget = 400;
   for (const path of paths.slice(0, 20)) {
     if (budget <= 0) break;
-    const points = Array.isArray(path?.points) ? path.points : [];
     const p = [];
-    for (const point of points) {
-      if (budget <= 0) break;
-      if (!Array.isArray(point) || point.length < 2) continue;
-      const x = unit(point[0]);
-      const y = unit(point[1]);
-      if (x === null || y === null) continue;
-      p.push(x, y);
-      budget -= 1;
+    if (Array.isArray(path?.points)) {
+      for (const point of path.points) {
+        if (budget <= 0) break;
+        if (!Array.isArray(point) || point.length < 2) continue;
+        const x = unit(point[0]);
+        const y = unit(point[1]);
+        if (x === null || y === null) continue;
+        p.push(x, y);
+        budget -= 1;
+      }
+    } else if (Array.isArray(path?.p)) {
+      for (let i = 0; i + 1 < path.p.length && budget > 0; i += 2) {
+        const x = unit(path.p[i]);
+        const y = unit(path.p[i + 1]);
+        if (x === null || y === null) continue;
+        p.push(x, y);
+        budget -= 1;
+      }
     }
-    if (p.length >= 4) out.push({ c: clamp(path.color, 0, 6, 0), s: clamp(path.size, 0, 2, 1), p });
+    if (p.length >= 4) {
+      out.push({
+        c: clamp(path.color ?? path.c ?? 0, 0, 6),
+        s: clamp(path.size ?? path.s ?? 1, 0, 2),
+        p,
+      });
+    }
   }
   return out;
 }

@@ -3,6 +3,7 @@
 // The WebSocket bridge is handled by src/server.js which imports the actor hosts here.
 
 import { ActorHost, LocalActor } from "./actor-runtime.js";
+import { randomSuggestion } from "../../src/lib/relay/prompts.js";
 
 const SOLO_WAIT_MS = 12000;
 const GROUP_SIZE = 8;
@@ -99,20 +100,23 @@ function buildTurnSchedules(seatCount) {
   return { drawSchedule, guessSchedule };
 }
 
-/** Which book index seat `seat` acts on during `turn`: never self, never repeats. */
-function getAssignedBook(seat, turn, seatCount, drawSchedule, guessSchedule) {
+/**
+ * Which book index seat `seat` acts on during `turn`: each book visits every
+ * other player once, so a player never draws or guesses their own book.
+ */
+function getAssignedBook(seat, turn, seatCount) {
   const n = Math.max(1, seatCount);
-  const t = turn || 0;
-  if (t % 2 === 0) {
-    const d = t / 2;
-    const row = drawSchedule?.[d];
-    if (row && seat < row.length) return row[seat];
-  } else {
-    const g = (t - 1) / 2;
-    const row = guessSchedule?.[g];
-    if (row && seat < row.length) return row[seat];
-  }
-  return getBookIndexForSeat(seat, t, n);
+  const t = Math.max(0, turn || 0);
+  let index = (((seat - (t + 1)) % n) + n) % n;
+  // Never hand a player their own book, even on an extra closing step.
+  if (n > 1 && index === seat) index = (seat + 1) % n;
+  return index;
+}
+
+/** Number of relay steps: one per other player, plus the optional closing pass. */
+function getTotalTurns(seatCount, closingStep) {
+  const base = Math.max(0, seatCount - 1);
+  return base + (base > 0 && closingStep ? 1 : 0);
 }
 
 function sleep(ms) {
@@ -150,6 +154,21 @@ async function fetchBotDraw(aiBase, prompt, width = 232, height = 216, steps = 4
     }
   }
   return fallback;
+}
+
+async function fetchBotPrompt(aiBase, exclude) {
+  try {
+    const url = `${aiBase}/cache/random${exclude ? `?exclude=${encodeURIComponent(exclude)}` : ""}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(2500) });
+    if (res.ok) {
+      const data = await res.json();
+      const text = typeof data?.prompt === "string" ? data.prompt.trim() : "";
+      if (text) return text;
+    }
+  } catch {
+    // Fall back to the local prompt bank when the AI server is unreachable.
+  }
+  return randomSuggestion(exclude);
 }
 
 async function fetchBotGuess(aiBase, book, prevStep, useAI = true) {
@@ -515,7 +534,7 @@ class LocalRelayRoom extends LocalActor {
       this.state.deadline = Date.now() + (this.state.settings?.drawSeconds || 60) * 1000;
     } else if (this.state.phase === "turn") {
       const nextTurn = (this.state.turn || 0) + 1;
-      const targetTurns = this.state.totalTurns || Math.max(2, seated.length * 2 - 2);
+      const targetTurns = this.state.totalTurns || getTotalTurns(seated.length, this.state.settings?.closingStep);
       if (nextTurn >= targetTurns) {
         this.state.phase = "reveal";
         this.state.revealIndex = 0;
@@ -767,11 +786,16 @@ class LocalRelayRoom extends LocalActor {
       const schedules = buildTurnSchedules(seated.length);
       this.state.drawSchedule = schedules.drawSchedule;
       this.state.guessSchedule = schedules.guessSchedule;
-      this.state.totalTurns = Math.max(this.state.rounds || 3, seated.length * 2 - 2);
+      this.state.totalTurns = getTotalTurns(seated.length, this.state.settings?.closingStep);
+      const promptBase = process.env.AI_BASE_URL || "http://127.0.0.1:7865";
+      let lastBotPrompt = "";
       for (const p of seated) {
         if (p.isBot) {
           p.done = true;
-          p.prompt = p.prompt || "A cat wearing a party hat";
+          if (!p.prompt) {
+            p.prompt = await fetchBotPrompt(promptBase, lastBotPrompt);
+            lastBotPrompt = p.prompt;
+          }
         } else {
           p.done = false;
           p.prompt = "";
