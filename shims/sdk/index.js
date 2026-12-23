@@ -254,7 +254,7 @@ function makeBrowserEntity(entityName) {
       return entityRequest(entityName, "POST", "", data);
     },
     async update(id, data) {
-      return entityRequest(entityName, "PATCH", `/${encodeURIComponent(id)}`, data);
+      return entityRequest(entityName, "PATCH", `?id=${encodeURIComponent(id)}`, data);
     },
     async deleteMany(where) {
       return entityRequest(entityName, "DELETE", "", { where });

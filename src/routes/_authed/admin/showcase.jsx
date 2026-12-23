@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Lock, Plus, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, Lock, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
@@ -39,24 +39,13 @@ function AdminShowcasePage() {
   const [color, setColor] = useState(0);
   const [size, setSize] = useState(1);
   const [saving, setSaving] = useState(false);
+  const [editingId, setEditingId] = useState("");
+  const [editPrompt, setEditPrompt] = useState("");
+  const [editGuess, setEditGuess] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   if (!can(user, "admin_panel")) {
-    const featureUserDoodle = async (d) => {
-    try {
-      const created = await base44.entities.ShowcaseDoodle.create({
-        prompt: d.prompt || "A mystery doodle",
-        guess: d.prompt || "A mystery doodle",
-        strokes: d.strokes || [],
-        ar: d.ar || 4 / 3,
-      });
-      setItems((prev) => [created, ...prev]);
-      toast.success("Featured user doodle on home screen!");
-    } catch {
-      toast.error("Failed to feature doodle");
-    }
-  };
-
-  return (
+    return (
       <div className="grid min-h-screen place-items-center bg-background px-4">
         <div className="max-w-md rounded-3xl border border-ink/10 bg-white p-8 text-center">
           <span className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-berry/10">
@@ -91,6 +80,7 @@ function AdminShowcasePage() {
       });
       await base44.entities.Doodle.create({
         prompt: prompt.trim(),
+        guess: guess.trim(),
         strokes,
         ar: 4 / 3,
         room_code: "SHOWCASE",
@@ -120,10 +110,20 @@ function AdminShowcasePage() {
   };
 
   const featureUserDoodle = async (d) => {
+    const entered = window.prompt(
+      `Final guess to show on the replay page for “${d.prompt || "A mystery doodle"}”:`,
+      d.guess || "",
+    );
+    if (entered === null) return;
+    const finalGuess = entered.trim() || d.prompt || "A mystery doodle";
+    if (hasProfanity(finalGuess)) {
+      toast.error("Please keep the guess clean — remove offensive words.");
+      return;
+    }
     try {
       const created = await base44.entities.ShowcaseDoodle.create({
         prompt: d.prompt || "A mystery doodle",
-        guess: d.prompt || "A mystery doodle",
+        guess: finalGuess,
         strokes: d.strokes || [],
         ar: d.ar || 4 / 3,
       });
@@ -131,6 +131,51 @@ function AdminShowcasePage() {
       toast.success("Featured user doodle on home screen!");
     } catch {
       toast.error("Failed to feature doodle");
+    }
+  };
+
+  const startEdit = (item) => {
+    setEditingId(item.id);
+    setEditPrompt(item.prompt || "");
+    setEditGuess(item.guess || "");
+  };
+
+  const saveEdit = async (item) => {
+    if (!editPrompt.trim()) {
+      toast.error("Add a prompt first.");
+      return;
+    }
+    if (hasProfanity(editPrompt) || hasProfanity(editGuess)) {
+      toast.error("Please keep the prompt and guess clean — remove offensive words.");
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const updated = await base44.entities.ShowcaseDoodle.update(item.id, {
+        prompt: editPrompt.trim(),
+        guess: editGuess.trim(),
+      });
+      setItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, ...updated } : it)));
+      // Keep the mirror user-doodle record in sync so its replay page shows the same text.
+      const mirrors = await base44.entities.Doodle.filter(
+        { room_code: "SHOWCASE", prompt: item.prompt },
+        { orderBy: "-created_date", limit: 10 },
+      ).catch(() => ({ items: [] }));
+      const mirrorItems = Array.isArray(mirrors) ? mirrors : mirrors?.items || [];
+      await Promise.all(
+        mirrorItems.map((m) =>
+          base44.entities.Doodle.update(m.id, {
+            prompt: editPrompt.trim(),
+            guess: editGuess.trim(),
+          }).catch(() => {}),
+        ),
+      );
+      setEditingId("");
+      toast.success("Showcase details updated.");
+    } catch {
+      toast.error("Failed to update showcase doodle");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -201,20 +246,73 @@ function AdminShowcasePage() {
               <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-ink/10 bg-[#FAFAFF]">
                 <StrokeBoard strokes={item.strokes || []} ar={item.ar || 4 / 3} />
               </div>
-              <div className="mt-2.5 flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-ink">“{item.prompt}”</p>
-                  <p className="truncate text-xs text-ink/55">→ “{item.guess}”</p>
+              {editingId === item.id ? (
+                <div className="mt-2.5 space-y-2">
+                  <div className="space-y-1">
+                    <Label htmlFor={`edit-prompt-${item.id}`}>Prompt</Label>
+                    <Input
+                      id={`edit-prompt-${item.id}`}
+                      value={editPrompt}
+                      onChange={(e) => setEditPrompt(e.target.value)}
+                      maxLength={80}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor={`edit-guess-${item.id}`}>Guess</Label>
+                    <Input
+                      id={`edit-guess-${item.id}`}
+                      value={editGuess}
+                      onChange={(e) => setEditGuess(e.target.value)}
+                      maxLength={80}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={savingEdit}
+                      onClick={() => saveEdit(item)}
+                      className="h-7 rounded-full px-2.5 text-xs"
+                    >
+                      {savingEdit ? "Saving…" : "Save"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setEditingId("")}
+                      className="h-7 rounded-full px-2.5 text-xs"
+                    >
+                      Cancel
+                    </Button>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => removeItem(item.id)}
-                  className="rounded-full p-1.5 text-ink/40 transition hover:bg-berry/10 hover:text-berry"
-                  aria-label="Delete showcase doodle"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
+              ) : (
+                <div className="mt-2.5 flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-ink">“{item.prompt}”</p>
+                    <p className="truncate text-xs text-ink/55">→ “{item.guess}”</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(item)}
+                      className="rounded-full p-1.5 text-ink/40 transition hover:bg-ink/10 hover:text-ink"
+                      aria-label="Edit showcase doodle"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeItem(item.id)}
+                      className="rounded-full p-1.5 text-ink/40 transition hover:bg-berry/10 hover:text-berry"
+                      aria-label="Delete showcase doodle"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

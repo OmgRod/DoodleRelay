@@ -39,7 +39,14 @@ export const Route = createFileRoute("/doodle/$id")({
     if (showcase && showcase.id) return { doodle: showcase, takenDown: false };
     const regular = await base44.entities.Doodle.get(params.id).catch(() => null);
     if (regular && regular.hidden && !isAdmin) return { doodle: null, takenDown: true };
-    return { doodle: regular || null, takenDown: false };
+    let doodle = regular || null;
+    if (doodle && !doodle.guess && doodle.room_code === "SHOWCASE") {
+      const sc = await base44.entities.ShowcaseDoodle.list("-created_date", 50).catch(() => null);
+      const list = Array.isArray(sc) ? sc : sc?.items || [];
+      const match = list.find((s) => s.prompt === doodle.prompt);
+      if (match?.guess) doodle = { ...doodle, guess: match.guess };
+    }
+    return { doodle, takenDown: false };
   },
   component: DoodleReplayPage,
 });

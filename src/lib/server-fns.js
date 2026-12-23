@@ -630,6 +630,38 @@ export const clearGameRecords = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Lets an admin edit a doodle's prompt and guess text. Syncs showcase mirror rows too. */
+export const adminUpdateDoodle = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      doodleId: z.string().min(1),
+      prompt: z.string().trim().min(1).max(80),
+      guess: z.string().trim().max(80).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false, message: "Admins only." };
+    const db = await getPrisma();
+    const existing = await db.Doodle.findUnique({ where: { id: data.doodleId } });
+    if (!existing) return { ok: false, message: "Doodle not found." };
+    const guess = data.guess ? data.guess : null;
+
+    const doodle = await db.Doodle.update({
+      where: { id: data.doodleId },
+      data: { prompt: data.prompt, guess },
+    });
+
+    if (existing.room_code === "SHOWCASE") {
+      await db.ShowcaseDoodle.updateMany({
+        where: { prompt: existing.prompt },
+        data: { prompt: data.prompt, ...(guess ? { guess } : {}) },
+      });
+    }
+
+    return { ok: true, prompt: doodle.prompt, guess: doodle.guess };
+  });
+
 /** Grants or removes one permission on another player. Nobody edits their own. */
 export const setUserPermission = createServerFn({ method: "POST" })
   .middleware([requireUser])

@@ -167,6 +167,10 @@ export const Route = createFileRoute("/api/base44/entities/$entity")({
 
         const body = await request.json().catch(() => ({}));
         const data = maskEntityData(entity, toJsonFields(body, JSON_FIELDS[entity] || []));
+        if (entity === "ShowcaseDoodle") {
+          const viewer = await requestUser(request, db);
+          if (!isAdminUser(viewer)) return errorResponse("Forbidden", 403);
+        }
         if ((entity === "Doodle" || entity === "GameRecord" || entity === "ShowcaseDoodle") && !data.created_by_id) {
           const auth = request.headers.get("authorization") || "";
           const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
@@ -190,6 +194,10 @@ export const Route = createFileRoute("/api/base44/entities/$entity")({
         const id = url.searchParams.get("id") || url.pathname.split("/").pop();
         const body = await request.json().catch(() => ({}));
         const data = maskEntityData(entity, toJsonFields(body, JSON_FIELDS[entity] || []));
+        if (entity === "ShowcaseDoodle") {
+          const viewer = await requestUser(request, db);
+          if (!isAdminUser(viewer)) return errorResponse("Forbidden", 403);
+        }
         if (entity === "Doodle") {
           const viewer = await requestUser(request, db);
           if (!viewer) return errorResponse("Unauthorized", 401);
@@ -215,6 +223,10 @@ export const Route = createFileRoute("/api/base44/entities/$entity")({
 
         const body = await request.json().catch(() => ({}));
         const where = { ...(body.where || {}) };
+        if (entity === "ShowcaseDoodle") {
+          const viewer = await requestUser(request, db);
+          if (!isAdminUser(viewer)) return errorResponse("Forbidden", 403);
+        }
         if (entity === "Doodle") {
           const viewer = await requestUser(request, db);
           if (!viewer) return errorResponse("Unauthorized", 401);

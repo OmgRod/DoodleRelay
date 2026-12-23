@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, ExternalLink, Lock, Search, Trash2, Clock } from "lucide-react";
+import { ArrowLeft, ExternalLink, Lock, Pencil, Search, Trash2, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { can } from "@/lib/permissions";
 import StrokeBoard from "@/components/game/StrokeBoard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { archiveDoodle } from "@/lib/server-fns";
+import { Label } from "@/components/ui/label";
+import { archiveDoodle, adminUpdateDoodle } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/admin/doodles")({
   ssr: false,
@@ -25,8 +26,13 @@ function AdminDoodlesPage() {
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
+  const [editingId, setEditingId] = useState("");
+  const [editPrompt, setEditPrompt] = useState("");
+  const [editGuess, setEditGuess] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const archive = useServerFn(archiveDoodle);
+  const updateMeta = useServerFn(adminUpdateDoodle);
 
   const load = async (q = "", off = 0) => {
     setLoading(true);
@@ -64,6 +70,35 @@ function AdminDoodlesPage() {
       </div>
     );
   }
+
+  const startEdit = (d) => {
+    setEditingId(d.id);
+    setEditPrompt(d.prompt || "");
+    setEditGuess(d.guess || "");
+  };
+
+  const saveEdit = async (id) => {
+    if (!editPrompt.trim()) {
+      toast.error("Add a prompt first.");
+      return;
+    }
+    setSavingEdit(true);
+    const result = await updateMeta({
+      data: { doodleId: id, prompt: editPrompt.trim(), guess: editGuess.trim() },
+    }).catch(() => null);
+    setSavingEdit(false);
+    if (result?.ok) {
+      setDoodles((prev) =>
+        prev.map((d) =>
+          d.id === id ? { ...d, prompt: result.prompt, guess: result.guess } : d,
+        ),
+      );
+      setEditingId("");
+      toast.success("Doodle details updated.");
+    } else {
+      toast.error(result?.message || "Failed to update doodle");
+    }
+  };
 
   const takeDown = async (id) => {
     setBusy(id);
@@ -123,29 +158,86 @@ function AdminDoodlesPage() {
                       </div>
                     )}
                   </div>
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-ink">“{d.prompt}”</p>
-                      <p className="truncate text-xs text-ink/55">by {d.player_name || "Player"}</p>
+                  {editingId === d.id ? (
+                    <div className="mt-2 space-y-2">
+                      <div className="space-y-1">
+                        <Label htmlFor={`doodle-prompt-${d.id}`}>Prompt</Label>
+                        <Input
+                          id={`doodle-prompt-${d.id}`}
+                          value={editPrompt}
+                          onChange={(e) => setEditPrompt(e.target.value)}
+                          maxLength={80}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`doodle-guess-${d.id}`}>Guess</Label>
+                        <Input
+                          id={`doodle-guess-${d.id}`}
+                          value={editGuess}
+                          onChange={(e) => setEditGuess(e.target.value)}
+                          maxLength={80}
+                          placeholder="Final guess (optional)"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={savingEdit}
+                          onClick={() => saveEdit(d.id)}
+                          className="h-7 rounded-full px-2.5 text-xs"
+                        >
+                          {savingEdit ? "Saving…" : "Save"}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setEditingId("")}
+                          className="h-7 rounded-full px-2.5 text-xs"
+                        >
+                          Cancel
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <Button asChild size="sm" variant="ghost" className="h-7 w-7 p-0">
-                        <Link to="/doodle/$id" params={{ id: d.id }} aria-label="View doodle">
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </Link>
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="destructive"
-                        disabled={busy === d.id}
-                        onClick={() => takeDown(d.id)}
-                        className="h-7 rounded-full px-2.5 text-xs disabled:opacity-50"
-                      >
-                        <Trash2 className="mr-1 h-3 w-3" /> Take down
-                      </Button>
+                  ) : (
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-ink">“{d.prompt}”</p>
+                        {d.guess && (
+                          <p className="truncate text-xs text-ink/45">→ “{d.guess}”</p>
+                        )}
+                        <p className="truncate text-xs text-ink/55">by {d.player_name || "Player"}</p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 w-7 p-0"
+                          onClick={() => startEdit(d)}
+                          aria-label="Edit doodle metadata"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button asChild size="sm" variant="ghost" className="h-7 w-7 p-0">
+                          <Link to="/doodle/$id" params={{ id: d.id }} aria-label="View doodle">
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          disabled={busy === d.id}
+                          onClick={() => takeDown(d.id)}
+                          className="h-7 rounded-full px-2.5 text-xs disabled:opacity-50"
+                        >
+                          <Trash2 className="mr-1 h-3 w-3" /> Take down
+                        </Button>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               ))}
             </div>

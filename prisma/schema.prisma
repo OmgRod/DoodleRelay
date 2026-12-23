@@ -231,6 +231,7 @@ model GameRecord {
 model Doodle {
   id            String   @id @default(cuid())
   prompt        String
+  guess         String?
   strokes       Json     @default("[]")
   ar            Float    @default(1.3333333333333333)
   room_code     String?
