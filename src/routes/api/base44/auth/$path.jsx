@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { appendResponseHeader } from "@tanstack/react-start/server";
 import { getPrisma } from "@/lib/prisma.server";
 import { createClientFromRequest } from "@base44/sdk";
 import { z } from "zod";
@@ -455,16 +456,16 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
             const headers = new Headers();
             headers.set("Location", started.location);
             headers.set("Cache-Control", "no-store");
-            for (const cookie of started.cookies) headers.append("Set-Cookie", cookie);
+            for (const cookie of started.cookies) appendResponseHeader("set-cookie", cookie);
             const secure = secureCookieHeader(publicOrigin);
-            headers.append(
-              "Set-Cookie",
+            appendResponseHeader(
+              "set-cookie",
               `oauth_return=${encodeURIComponent(returnTo)}; Path=/api/base44/auth/oauth-complete; Max-Age=900; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
             );
             if (linkUserId) {
               const linkJwt = signToken({ purpose: "oauth-link", userId: linkUserId }, "15m");
-              headers.append(
-                "Set-Cookie",
+              appendResponseHeader(
+                "set-cookie",
                 `oauth_link=${encodeURIComponent(linkJwt)}; Path=/api/base44/auth/oauth-complete; Max-Age=900; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
               );
             }

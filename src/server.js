@@ -119,7 +119,15 @@ function nodeReqToFetchRequest(req) {
 }
 
 function fetchResponseToNodeRes(res, fetchRes) {
-  res.writeHead(fetchRes.status, Object.fromEntries(fetchRes.headers.entries()));
+  const headers = {};
+  for (const [key, value] of fetchRes.headers.entries()) {
+    if (key !== "set-cookie") headers[key] = value;
+  }
+  const rawCookies = fetchRes.headers.get("set-cookie");
+  const cookies = typeof fetchRes.headers.getSetCookie === "function" ? fetchRes.headers.getSetCookie() : [];
+  if (cookies.length) headers["set-cookie"] = cookies;
+  else if (rawCookies) headers["set-cookie"] = rawCookies;
+  res.writeHead(fetchRes.status, headers);
   if (!fetchRes.body) {
     res.end();
     return Promise.resolve();
