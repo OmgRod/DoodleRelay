@@ -143,9 +143,57 @@ export function hashCode(code) {
   return crypto.createHmac("sha256", JWT_SECRET).update(String(code)).digest("hex");
 }
 
+// Styled HTML email. All styles are inline and table-based so Gmail, Outlook and Apple Mail show it correctly.
+// A plain-text version goes in the same message as the fallback.
+function twoFactorEmailHtml(code) {
+  const digits = String(code)
+    .split("")
+    .map(
+      (digit) =>
+        `<td style="padding:0 4px;"><span style="display:inline-block;width:44px;height:54px;line-height:54px;text-align:center;font-family:'Courier New',Courier,monospace;font-size:30px;font-weight:700;color:#4f46e5;background-color:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;">${digit}</span></td>`,
+    )
+    .join("");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Your Doodle Relay verification code</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f5fb;">
+<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">Your Doodle Relay verification code is ${code}. It expires in 10 minutes.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f5fb;">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;background-color:#ffffff;border-radius:16px;border:1px solid #e5e7eb;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<tr><td style="padding:28px 32px 0 32px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;font-weight:700;color:#111827;letter-spacing:-0.2px;">Doodle <span style="color:#4f46e5;">Relay</span></td>
+</tr></table>
+</td></tr>
+<tr><td style="padding:24px 32px 0 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<h1 style="margin:0 0 10px 0;font-size:22px;line-height:1.3;font-weight:700;color:#111827;">Your verification code</h1>
+<p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#4b5563;">Enter this code to finish signing in to your Doodle Relay account.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 24px auto;"><tr>${digits}</tr></table>
+<p style="margin:0 0 24px 0;font-size:14px;line-height:1.6;color:#6b7280;">This code expires in <strong style="color:#374151;">10 minutes</strong>. Do not share it with anyone. Doodle Relay will never ask you for this code.</p>
+</td></tr>
+<tr><td style="padding:0 32px;"><div style="height:1px;background-color:#e5e7eb;line-height:1px;font-size:1px;">&nbsp;</div></td></tr>
+<tr><td style="padding:20px 32px 28px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<p style="margin:0;font-size:13px;line-height:1.6;color:#9ca3af;">Did not ask for this code? You can safely ignore this email. Your account stays safe.</p>
+</td></tr>
+</table>
+<p style="margin:16px 0 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;color:#9ca3af;">Sent by Doodle Relay</p>
+</td></tr>
+</table>
+</body>
+</html>`;
+}
+
 export async function sendTwoFactorEmail(to, code) {
   const subject = "Your Doodle Relay verification code";
-  const text = `Your Doodle Relay verification code is ${code}.\n\nIt expires in 10 minutes. If you did not ask for this code, you can ignore this email.`;
+  const text = `Your Doodle Relay verification code is ${code}.\n\nIt expires in 10 minutes. Do not share it with anyone.\n\nIf you did not ask for this code, you can ignore this email.`;
+  const html = twoFactorEmailHtml(code);
 
   if (smtpConfigured()) {
     const port = Number(process.env.SMTP_PORT || 587);
@@ -163,6 +211,7 @@ export async function sendTwoFactorEmail(to, code) {
         to,
         subject,
         text,
+        html,
       });
     } catch (err) {
       throw new Error(`Could not send the email code (${err.message || "SMTP error"}).`);
@@ -178,7 +227,7 @@ export async function sendTwoFactorEmail(to, code) {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ from, to: [to], subject, text }),
+    body: JSON.stringify({ from, to: [to], subject, text, html }),
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
