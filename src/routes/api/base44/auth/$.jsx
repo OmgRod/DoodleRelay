@@ -422,6 +422,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             .map((f) => ({
               id: f.following.id,
               full_name: f.following.full_name || "Player",
+              profileImage: f.following.profileImage || "",
               isOnline: !!(f.following.lastSeen && now - new Date(f.following.lastSeen).getTime() < 90_000),
             }));
           return json({
@@ -1015,13 +1016,34 @@ export const Route = createFileRoute("/api/base44/auth/$")({
         if (path === "invite") {
           const user = await getSessionUser(request);
           if (!user) return errorResponse("Unauthorized", 401);
-          const toUserId = String(body.toUserId || "");
+          const toUserId = String(body.toUserId || "").trim();
           const roomCode = String(body.roomCode || "").trim().toUpperCase();
           if (!toUserId || !roomCode) return errorResponse("Missing friend or room code");
-          await db.GameInvite.create({
-            data: { fromUserId: user.id, toUserId, roomCode },
+          if (toUserId === user.id) return errorResponse("You cannot invite yourself");
+          const [target, f1, f2, room] = await Promise.all([
+            db.User.findUnique({ where: { id: toUserId }, select: { id: true, full_name: true } }),
+            db.Follow.findUnique({ where: { followerId_followingId: { followerId: user.id, followingId: toUserId } } }),
+            db.Follow.findUnique({ where: { followerId_followingId: { followerId: toUserId, followingId: user.id } } }),
+            db.Room.findUnique({ where: { code: roomCode }, select: { code: true } }),
+          ]);
+          if (!room) return errorResponse("Room not found", 404);
+          if (!target) return errorResponse("Player not found", 404);
+          if (!(f1 && f2)) return errorResponse("You can only invite friends", 403);
+          const recent = await db.GameInvite.findFirst({
+            where: {
+              fromUserId: user.id,
+              toUserId,
+              roomCode,
+              status: "pending",
+              created_at: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+            },
           });
-          return json({ ok: true });
+          if (!recent) {
+            await db.GameInvite.create({
+              data: { fromUserId: user.id, toUserId, roomCode },
+            });
+          }
+          return json({ ok: true, toName: target.full_name || "Friend" });
         }
 
         // ── Dismiss invite ──

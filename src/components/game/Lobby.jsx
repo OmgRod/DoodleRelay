@@ -1,7 +1,9 @@
 // src/components/game/Lobby.jsx
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Bot, Check, Crown, Plus, X, Info } from "lucide-react";
+import { Bot, Check, Crown, Plus, X, Info, UserPlus, Search } from "lucide-react";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/AuthContext";
 import { TONES } from "@/lib/relay/tones";
 import UserAvatar from "@/components/account/UserAvatar";
 import {
@@ -19,8 +21,219 @@ const MODES = [
   { id: "animation", label: "Animation" },
 ];
 
+function scoreFriend(friend, rawQuery) {
+  const name = (friend.full_name || "").toLowerCase();
+  const q = rawQuery.trim().toLowerCase();
+  let score = 0;
+  if (!q) {
+    score = 1;
+  } else if (name === q) {
+    score = 100;
+  } else if (name.startsWith(q)) {
+    score = 80;
+  } else if (name.split(/\s+/).some((part) => part.startsWith(q))) {
+    score = 70;
+  } else if (name.includes(q)) {
+    score = 50;
+  } else {
+    let i = 0;
+    for (let j = 0; j < name.length && i < q.length; j++) {
+      if (name[j] === q[i]) i++;
+    }
+    if (i < q.length) return 0;
+    score = 20;
+  }
+  return score + (friend.isOnline ? 2 : 0);
+}
+
+function InviteFriendDialog({ open, onOpenChange, roomCode }) {
+  const [friends, setFriends] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [byId, setById] = useState(false);
+  const [sendingId, setSendingId] = useState("");
+  const [sentIds, setSentIds] = useState({});
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    setLoading(true);
+    setLoadError("");
+    const token =
+      window.localStorage.getItem("doodlerelay_session_token") || window.localStorage.getItem("token");
+    fetch("/api/base44/auth/friends", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Could not load friends");
+        return Array.isArray(data.friends) ? data.friends : [];
+      })
+      .then((list) => {
+        if (alive) {
+          setFriends(list);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (alive) {
+          setLoadError(err.message || "Could not load friends");
+          setLoading(false);
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+
+  const trimmed = query.trim();
+  const results = byId
+    ? friends.filter((friend) => friend.id === trimmed).slice(0, 1)
+    : trimmed
+      ? friends
+          .map((friend) => ({ friend, score: scoreFriend(friend, trimmed) }))
+          .filter((item) => item.score > 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 10)
+          .map((item) => item.friend)
+      : friends
+          .slice()
+          .sort((a, b) => Number(!!b.isOnline) - Number(!!a.isOnline))
+          .slice(0, 10);
+
+  const sendInvite = async (friend) => {
+    if (sendingId) return;
+    setSendingId(friend.id);
+    try {
+      const token =
+        window.localStorage.getItem("doodlerelay_session_token") || window.localStorage.getItem("token");
+      const res = await fetch("/api/base44/auth/invite", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ toUserId: friend.id, roomCode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not send invite");
+      setSentIds((prev) => ({ ...prev, [friend.id]: true }));
+      toast.success(`Invited ${friend.full_name || "friend"}`);
+    } catch (err) {
+      toast.error(err.message || "Could not send invite");
+    } finally {
+      setSendingId("");
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Invite a friend</DialogTitle>
+          <DialogDescription>
+            Only mutual followers are friends. Type a name to pick one, or enter a user ID.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="mt-1 flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink/35" />
+            <input
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={byId ? "Friend's user ID" : "Friend's name"}
+              autoFocus
+              className="w-full rounded-full border border-ink/15 bg-white py-2 pl-9 pr-3 text-sm text-ink outline-none focus:border-ink/40"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setById((v) => !v)}
+            className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold transition ${
+              byId ? "bg-ink text-paper" : "bg-ink/5 text-ink/60 hover:bg-ink/10"
+            }`}
+          >
+            {byId ? "By ID" : "By name"}
+          </button>
+        </div>
+
+        <div className="mt-3 max-h-72 space-y-1.5 overflow-y-auto pr-1">
+          {loading && <p className="py-6 text-center text-xs text-ink/45">Loading friends…</p>}
+          {!loading && loadError && (
+            <p className="py-6 text-center text-xs text-red-600">{loadError}</p>
+          )}
+          {!loading && !loadError && results.length === 0 && (
+            <p className="py-6 text-center text-xs text-ink/45">
+              {friends.length === 0
+                ? "No friends yet. Follow someone and follow back to become friends."
+                : byId
+                  ? trimmed
+                    ? "No friend with that user ID."
+                    : "Enter a user ID to find a friend."
+                  : "No matching friends."}
+            </p>
+          )}
+          {!loading &&
+            !loadError &&
+            results.map((friend) => {
+              const sent = !!sentIds[friend.id];
+              return (
+                <div
+                  key={friend.id}
+                  className="flex items-center gap-2.5 rounded-xl border border-ink/10 px-3 py-2"
+                >
+                  <UserAvatar
+                    profileImage={friend.profileImage}
+                    name={friend.full_name}
+                    size={8}
+                    className="h-8 w-8 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-ink">
+                      {friend.full_name || "Player"}
+                    </p>
+                    <p className="text-[11px] text-ink/45">
+                      {friend.isOnline ? "Online" : "Offline"}
+                      {byId ? ` · ${friend.id}` : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => sendInvite(friend)}
+                    disabled={sent || sendingId === friend.id}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      sent
+                        ? "bg-minty/20 text-ink"
+                        : "bg-ink text-paper hover:bg-ink/90 disabled:opacity-50"
+                    }`}
+                  >
+                    {sent ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" /> Invited
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="h-3.5 w-3.5" />{" "}
+                        {sendingId === friend.id ? "Sending…" : "Invite"}
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function Lobby({ code, state, send }) {
+  const { user } = useAuth();
   const [activeInfo, setActiveInfo] = useState(null); // 'mode' | 'time' | 'closing' | null
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   const settings = state?.settings || {
     drawSeconds: 60,
@@ -48,6 +261,16 @@ export default function Lobby({ code, state, send }) {
           Share it however you like — everyone plays in the same room. The invite link is also in
           the top bar.
         </p>
+
+        {user && (
+          <button
+            type="button"
+            onClick={() => setInviteOpen(true)}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-white px-3 py-2 text-xs font-semibold text-ink transition hover:border-ink/40"
+          >
+            <UserPlus className="h-3.5 w-3.5" /> Invite a friend
+          </button>
+        )}
 
         <div className="mt-6 space-y-1.5">
           {seats.map((seat, i) => (
@@ -274,6 +497,8 @@ export default function Lobby({ code, state, send }) {
           </p>
         </div>
       </aside>
+
+      <InviteFriendDialog open={inviteOpen} onOpenChange={setInviteOpen} roomCode={code} />
 
       {/* Info Modals */}
       <Dialog open={activeInfo !== null} onOpenChange={(open) => !open && setActiveInfo(null)}>
