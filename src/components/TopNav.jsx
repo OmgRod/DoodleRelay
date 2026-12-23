@@ -67,11 +67,7 @@ export default function TopNav() {
     <header className="sticky top-0 z-40 border-b border-ink/10 bg-white/85 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <Link to="/" className="flex items-center gap-2.5" onClick={() => { setOpen(false); setNotifOpen(false); }}>
-          <span className="grid h-8 w-8 place-items-center rounded-xl bg-ink">
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="#FFCE48" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 16c3-6 6 2 9-4s6 2 9-4" />
-            </svg>
-          </span>
+          <img src="/favicon.png" alt="Doodle Relay" className="h-8 w-8 rounded-lg object-cover" />
           <span className="font-display text-base font-bold text-ink">Doodle Relay</span>
         </Link>
 
