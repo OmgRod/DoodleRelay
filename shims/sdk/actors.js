@@ -63,7 +63,27 @@ function cleanProfileImage(raw, fallback = null) {
 
 // Only rooms created through "Create a room" or Quick Join are real. Any other
 // code opens nothing, so a random URL cannot seat players in a made-up room.
-const officialRooms = new Set();
+// The registry lives on globalThis so the HTTP routes and the WebSocket server
+// always see the same rooms and activity times.
+const ROOM_REGISTRY_KEY = Symbol.for("doodleRelay.roomRegistry");
+const ROOM_INACTIVE_MS = 30 * 60 * 1000;
+const CONN_RATE_WINDOW_MS = 10 * 1000;
+const CONN_RATE_LIMIT = 100;
+const UNJOINED_TIMEOUT_MS = 10 * 60 * 1000;
+const NON_ACTIVITY_TYPES = new Set(["sync", "join", "create", "init", "host", "identify"]);
+
+function roomRegistry() {
+  if (!globalThis[ROOM_REGISTRY_KEY]) {
+    globalThis[ROOM_REGISTRY_KEY] = { official: new Set(), lastActivity: new Map() };
+  }
+  return globalThis[ROOM_REGISTRY_KEY];
+}
+
+export function touchRoom(code, ts = Date.now()) {
+  const key = normalizeRoomCode(code);
+  if (key && key !== "DEFAULT") roomRegistry().lastActivity.set(key, ts);
+  return key;
+}
 
 function codeHasProfanity(code) {
   const letters = code.replace(/[^A-Za-z]/g, "");
@@ -84,27 +104,33 @@ function safeFreshCode() {
 }
 
 export function createOfficialRoom() {
+  const official = roomRegistry().official;
   for (let i = 0; i < 50; i++) {
     const code = safeFreshCode();
-    if (!officialRooms.has(code)) {
-      officialRooms.add(code);
+    if (!official.has(code)) {
+      official.add(code);
+      touchRoom(code);
       return code;
     }
   }
   const code = safeFreshCode();
-  officialRooms.add(code);
+  official.add(code);
+  touchRoom(code);
   return code;
 }
 
 export function registerRoom(code) {
   const key = normalizeRoomCode(code);
-  if (key && key !== "DEFAULT") officialRooms.add(key);
+  if (key && key !== "DEFAULT") {
+    roomRegistry().official.add(key);
+    touchRoom(key);
+  }
   return key;
 }
 
 export function isOfficialRoom(code) {
   const key = normalizeRoomCode(code);
-  return key !== "DEFAULT" && officialRooms.has(key);
+  return key !== "DEFAULT" && roomRegistry().official.has(key);
 }
 
 function extractBookPrompt(book) {
@@ -333,6 +359,8 @@ class LocalMatchmaker extends LocalActor {
 }
 
 class LocalRelayRoom extends LocalActor {
+  _connMeta = new Map();
+
   state = {
     code: null,
     hostConnId: null,
@@ -372,6 +400,60 @@ class LocalRelayRoom extends LocalActor {
       untimed: false,
     },
   };
+
+  _roomKey() {
+    return normalizeRoomCode(this.state?.code || this.roomCode || this.id);
+  }
+
+  _noteActivity() {
+    touchRoom(this._roomKey());
+  }
+
+  _closeConnById(connId) {
+    const conn = this.getConnections().find((c) => c.id === connId);
+    if (conn && typeof conn.close === "function") {
+      try { conn.close(); } catch { /* ignore */ }
+    }
+  }
+
+  _connMetaFor(connId, now = Date.now()) {
+    let meta = this._connMeta.get(connId);
+    if (!meta) {
+      meta = { connectedAt: now, msgTimes: [] };
+      this._connMeta.set(connId, meta);
+    }
+    return meta;
+  }
+
+  // True for connections that spam the server or sit connected without ever
+  // joining a seat (silent lurkers / bots). Normal players are not affected.
+  _isAbusiveConnection(conn, now) {
+    const meta = this._connMeta.get(conn.id);
+    if (!meta) return false;
+    meta.msgTimes.push(now);
+    while (meta.msgTimes.length && now - meta.msgTimes[0] > CONN_RATE_WINDOW_MS) {
+      meta.msgTimes.shift();
+    }
+    if (meta.msgTimes.length > CONN_RATE_LIMIT) return true;
+    const player = this.state.players[conn.id];
+    const joined = Boolean(player && player.joined && !player.isBot);
+    return !joined && now - meta.connectedAt > UNJOINED_TIMEOUT_MS;
+  }
+
+  sweepConnections(now = Date.now()) {
+    for (const conn of this.getConnections()) {
+      const meta = this._connMetaFor(conn.id, now);
+      while (meta.msgTimes.length && now - meta.msgTimes[0] > CONN_RATE_WINDOW_MS) {
+        meta.msgTimes.shift();
+      }
+      const player = this.state.players[conn.id];
+      const joined = Boolean(player && player.joined && !player.isBot);
+      if (!joined && now - meta.connectedAt > UNJOINED_TIMEOUT_MS) {
+        this._connMeta.delete(conn.id);
+        try { conn.close(); } catch { /* ignore */ }
+      }
+    }
+  }
 
   _allocateSeatNum() {
     const used = new Set(
@@ -670,6 +752,7 @@ class LocalRelayRoom extends LocalActor {
   }
 
   async handleConnect(conn) {
+    this._connMetaFor(conn.id);
     this.state.exists = true;
     this.state.closed = false;
     if (!this.state.status || this.state.status === "closed" || this.state.status === "not_found") {
@@ -695,6 +778,7 @@ class LocalRelayRoom extends LocalActor {
   }
 
   async handleClose(conn) {
+    this._connMeta.delete(conn.id);
     const existing = this.state.players[conn.id];
     if (existing && !existing.isBot) {
       delete this.state.players[conn.id];
@@ -948,12 +1032,25 @@ class LocalRelayRoom extends LocalActor {
 
   async handleMessage(conn, msg) {
     if (!msg || typeof msg !== "object") return;
+    const now = Date.now();
+    this._connMetaFor(conn.id, now);
+    if (this._isAbusiveConnection(conn, now)) {
+      this._connMeta.delete(conn.id);
+      this._closeConnById(conn.id);
+      return;
+    }
     const isHost = conn.id === this.state.hostConnId;
     if (msg.type !== "sync" && this._isKicked(conn, msg)) {
       conn.send({ type: "kicked", message: "The host removed you from this room." });
       return;
     }
+    const beforeTick = `${this.state.phase}:${this.state.turn}:${this.state.deadline}`;
     await this._tick();
+    const tickProgressed = beforeTick !== `${this.state.phase}:${this.state.turn}:${this.state.deadline}`;
+    const actingPlayer = this.state.players[conn.id];
+    const isJoinedPlayer = Boolean(actingPlayer && actingPlayer.joined && !actingPlayer.isBot);
+    if (isJoinedPlayer && !NON_ACTIVITY_TYPES.has(msg.type)) this._noteActivity();
+    if (tickProgressed) this._noteActivity();
 
     if (msg.type === "sync") {
       const snap = this.buildSnapshot(conn.id);
@@ -1388,15 +1485,59 @@ export function createServerActors() {
     const key = normalizeRoomCode(roomCode);
     let host = relayRoomHosts.get(key);
     if (!host) {
-      host = new ActorHost(LocalRelayRoom, `relay-room:${key}`);
+      host = new ActorHost(LocalRelayRoom, `relay-room:${key}`, { roomCode: key });
       relayRoomHosts.set(key, host);
     }
     return host;
   }
 
+  // Closes spam/unjoined connections, and removes rooms that had no real player
+  // activity for 30 minutes. Normal players send game actions or the game
+  // advances turns, so their rooms stay alive.
+  function sweepRooms() {
+    const now = Date.now();
+    const reg = roomRegistry();
+    for (const key of Array.from(reg.official)) {
+      const host = relayRoomHosts.get(key);
+      if (host) {
+        for (const entry of host.instances.values()) {
+          if (typeof entry.actor.sweepConnections === "function") {
+            entry.actor.sweepConnections(now);
+          }
+        }
+      }
+      if (!reg.lastActivity.has(key)) {
+        reg.lastActivity.set(key, now);
+        continue;
+      }
+      if (now - reg.lastActivity.get(key) < ROOM_INACTIVE_MS) continue;
+      if (host) {
+        for (const entry of host.instances.values()) {
+          for (const socket of Array.from(entry.sockets.values())) {
+            try {
+              socket._deliver({
+                type: "error",
+                code: "room_not_found",
+                message: "That room expired after being inactive.",
+              });
+              socket.close();
+            } catch { /* ignore */ }
+          }
+        }
+        relayRoomHosts.delete(key);
+      }
+      reg.official.delete(key);
+      reg.lastActivity.delete(key);
+    }
+    for (const key of Array.from(relayRoomHosts.keys())) {
+      if (!reg.official.has(key)) relayRoomHosts.delete(key);
+    }
+  }
+
   return {
     Matchmaker: matchmakerHost,
     RelayRoom: getRelayRoomHost,
+    sweepRooms,
   };
 }
 

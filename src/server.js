@@ -11,8 +11,18 @@ import { WebSocketServer } from "ws";
 import { createOfficialRoom, createServerActors, isOfficialRoom } from "../shims/sdk/actors.js";
 
 const startHandler = createStartHandler((ctx) => defaultStreamHandler(ctx));
-const { Matchmaker, RelayRoom } = createServerActors();
+const { Matchmaker, RelayRoom, sweepRooms } = createServerActors();
 const wss = new WebSocketServer({ noServer: true });
+
+// Every minute: close spam/unjoined sockets and remove rooms inactive for 30 minutes.
+const roomSweepTimer = setInterval(() => {
+  try {
+    sweepRooms();
+  } catch (err) {
+    console.error("[rooms] sweep error:", err);
+  }
+}, 60 * 1000);
+if (typeof roomSweepTimer.unref === "function") roomSweepTimer.unref();
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",

@@ -359,6 +359,8 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
     await service.entities.Follow.deleteMany({ where: { followingId: me.id } });
     await service.entities.GameInvite.deleteMany({ where: { fromUserId: me.id } });
     await service.entities.GameInvite.deleteMany({ where: { toUserId: me.id } });
+    await service.entities.Notification.deleteMany({ where: { userId: me.id } });
+    await service.entities.Notification.deleteMany({ where: { actorId: me.id } });
     await service.entities.Session.deleteMany({ where: { userId: me.id } });
     await service.entities.UserEmail.deleteMany({ where: { userId: me.id } });
     await service.entities.OAuthAccount.deleteMany({ where: { userId: me.id } });

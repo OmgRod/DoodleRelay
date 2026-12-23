@@ -215,6 +215,7 @@ const makeServerEntities = () => ({
   Report: makeServerEntity("Report"),
   Follow: makeServerEntity("Follow"),
   GameInvite: makeServerEntity("GameInvite"),
+  Notification: makeServerEntity("Notification"),
   Session: makeServerEntity("Session"),
   UserEmail: makeServerEntity("UserEmail"),
   OAuthAccount: makeServerEntity("OAuthAccount"),

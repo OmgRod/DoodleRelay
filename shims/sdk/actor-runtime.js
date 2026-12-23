@@ -38,8 +38,9 @@ function createConnId() {
 }
 
 export class LocalActor {
-  constructor({ id, getConnections, broadcast, storage }) {
+  constructor({ id, getConnections, broadcast, storage, roomCode }) {
     this.id = id;
+    this.roomCode = roomCode || null;
     this._getConnections = getConnections;
     this._broadcast = broadcast;
     this.storage = storage || new MapStorage();
@@ -55,9 +56,10 @@ export class LocalActor {
 }
 
 export class ActorHost {
-  constructor(ActorClass, namespace) {
+  constructor(ActorClass, namespace, options = {}) {
     this.ActorClass = ActorClass;
     this.namespace = namespace;
+    this.options = options || {};
     this.instances = new Map();
   }
 
@@ -70,6 +72,7 @@ export class ActorHost {
     const storage = new MapStorage();
     const actor = new this.ActorClass({
       id: instanceKey,
+      roomCode: this.options?.roomCode || null,
       getConnections: () =>
         Array.from(sockets.values()).map((s) => ({
           id: s.id,

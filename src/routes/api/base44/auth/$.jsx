@@ -33,6 +33,7 @@ import {
   sendPasswordResetEmail,
 } from "@/lib/mfa.server";
 import { startOAuthSignIn, readOAuthToken, clearAuthJsCookies, secureCookieHeader } from "@/lib/authjs.server";
+import { isOfficialRoom } from "../../../../../shims/sdk/actors.js";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -980,8 +981,18 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           });
           if (existing) {
             await db.DoodleLike.delete({ where: { id: existing.id } });
+            if (doodle.created_by_id) {
+              await db.notification
+                .deleteMany({ where: { userId: doodle.created_by_id, actorId: user.id, type: "like", refId: doodleId } })
+                .catch(() => {});
+            }
           } else {
             await db.DoodleLike.create({ data: { doodleId, userId: user.id } });
+            if (doodle.created_by_id && doodle.created_by_id !== user.id) {
+              await db.notification
+                .create({ data: { userId: doodle.created_by_id, actorId: user.id, type: "like", refId: doodleId } })
+                .catch(() => {});
+            }
           }
           const count = await db.DoodleLike.count({ where: { doodleId } });
           return json({ liked: !existing, count });
@@ -993,13 +1004,46 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (!user) return errorResponse("Unauthorized", 401);
           const targetUserId = String(body.targetUserId || "");
           if (!targetUserId || targetUserId === user.id) return errorResponse("Invalid target user");
+          const target = await db.User.findUnique({ where: { id: targetUserId }, select: { id: true } });
+          if (!target) return errorResponse("Player not found", 404);
           const existing = await db.Follow.findUnique({
             where: { followerId_followingId: { followerId: user.id, followingId: targetUserId } },
           });
           if (existing) {
             await db.Follow.delete({ where: { id: existing.id } });
+            await Promise.all([
+              db.notification
+                .deleteMany({ where: { userId: targetUserId, actorId: user.id, type: { in: ["follow", "friend"] } } })
+                .catch(() => {}),
+              db.notification
+                .deleteMany({ where: { userId: user.id, actorId: targetUserId, type: "friend" } })
+                .catch(() => {}),
+            ]);
           } else {
             await db.Follow.create({ data: { followerId: user.id, followingId: targetUserId } });
+            const backFollow = await db.Follow.findUnique({
+              where: { followerId_followingId: { followerId: targetUserId, followingId: user.id } },
+            });
+            await db.notification
+              .deleteMany({ where: { userId: targetUserId, actorId: user.id, type: { in: ["follow", "friend"] } } })
+              .catch(() => {});
+            if (backFollow) {
+              await Promise.all([
+                db.notification
+                  .deleteMany({ where: { userId: user.id, actorId: targetUserId, type: "friend" } })
+                  .catch(() => {}),
+                db.notification
+                  .create({ data: { userId: targetUserId, actorId: user.id, type: "friend" } })
+                  .catch(() => {}),
+                db.notification
+                  .create({ data: { userId: user.id, actorId: targetUserId, type: "friend" } })
+                  .catch(() => {}),
+              ]);
+            } else {
+              await db.notification
+                .create({ data: { userId: targetUserId, actorId: user.id, type: "follow" } })
+                .catch(() => {});
+            }
           }
           const [f1, f2] = await Promise.all([
             db.Follow.findUnique({ where: { followerId_followingId: { followerId: user.id, followingId: targetUserId } } }),
@@ -1020,13 +1064,12 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           const roomCode = String(body.roomCode || "").trim().toUpperCase();
           if (!toUserId || !roomCode) return errorResponse("Missing friend or room code");
           if (toUserId === user.id) return errorResponse("You cannot invite yourself");
-          const [target, f1, f2, room] = await Promise.all([
+          const [target, f1, f2] = await Promise.all([
             db.User.findUnique({ where: { id: toUserId }, select: { id: true, full_name: true } }),
             db.Follow.findUnique({ where: { followerId_followingId: { followerId: user.id, followingId: toUserId } } }),
             db.Follow.findUnique({ where: { followerId_followingId: { followerId: toUserId, followingId: user.id } } }),
-            db.Room.findUnique({ where: { code: roomCode }, select: { code: true } }),
           ]);
-          if (!room) return errorResponse("Room not found", 404);
+          if (!isOfficialRoom(roomCode)) return errorResponse("Room not found", 404);
           if (!target) return errorResponse("Player not found", 404);
           if (!(f1 && f2)) return errorResponse("You can only invite friends", 403);
           const recent = await db.GameInvite.findFirst({
@@ -1057,19 +1100,61 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           return json({ ok: true });
         }
 
+        // ── Mark notifications as read ──
+        if (path === "notifications-read") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const notificationId = body.notificationId ? String(body.notificationId) : null;
+          if (notificationId) {
+            await db.notification
+              .updateMany({ where: { id: notificationId, userId: user.id }, data: { read: true } })
+              .catch(() => {});
+          } else {
+            await db.notification
+              .updateMany({ where: { userId: user.id, read: false }, data: { read: true } })
+              .catch(() => {});
+          }
+          return json({ ok: true });
+        }
+
+        // ── Dismiss notification ──
+        if (path === "notification-dismiss") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const notificationId = String(body.notificationId || "");
+          if (notificationId) {
+            await db.notification
+              .deleteMany({ where: { id: notificationId, userId: user.id } })
+              .catch(() => {});
+          }
+          return json({ ok: true });
+        }
+
         // ── Notifications ──
         if (path === "notifications") {
           const user = await getSessionUser(request);
           if (!user) return errorResponse("Unauthorized", 401);
-          const invites = await db.GameInvite.findMany({
-            where: {
-              toUserId: user.id,
-              created_at: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
-            },
-            include: { fromUser: { select: { id: true, full_name: true, profileImage: true } } },
-            orderBy: { created_at: "desc" },
-            take: 20,
-          });
+          const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+          const [invites, notifications, unread] = await Promise.all([
+            db.GameInvite.findMany({
+              where: {
+                toUserId: user.id,
+                created_at: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+              },
+              include: { fromUser: { select: { id: true, full_name: true, profileImage: true } } },
+              orderBy: { created_at: "desc" },
+              take: 20,
+            }),
+            db.notification.findMany({
+              where: { userId: user.id, created_at: { gte: since } },
+              include: { actor: { select: { id: true, full_name: true, profileImage: true } } },
+              orderBy: { created_at: "desc" },
+              take: 40,
+            }),
+            db.notification.count({
+              where: { userId: user.id, read: false, created_at: { gte: since } },
+            }),
+          ]);
           return json({
             invites: invites.map((inv) => ({
               id: inv.id,
@@ -1079,6 +1164,17 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               fromProfileImage: inv.fromUser?.profileImage,
               created_at: inv.created_at,
             })),
+            notifications: notifications.map((n) => ({
+              id: n.id,
+              type: n.type,
+              refId: n.refId,
+              read: n.read,
+              created_at: n.created_at,
+              actorId: n.actorId,
+              actorName: n.actor?.full_name || "Someone",
+              actorProfileImage: n.actor?.profileImage || "",
+            })),
+            unread,
           });
         }
 
