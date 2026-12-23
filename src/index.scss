@@ -298,3 +298,173 @@ $accents: (
     box-shadow: none !important;
   }
 }
+
+.theme-sunset {
+  @include surface-theme(
+    $bg: 28 100% 96%,
+    $fg: 335 35% 22%,
+    $card: 30 100% 99%,
+    $border: 24 55% 85%,
+    $surface-alpha: #fffaf5,
+    $ink: #4a2238,
+    $dot-color: #4a223822,
+    $primary: 12 85% 57%
+  );
+
+  .bg-white,
+  [class*="bg-white/"] { background-color: #fffaf5 !important; }
+  .bg-ink { background-color: #4a2238 !important; }
+  [class*="border-ink/"] { border-color: #ead6c8 !important; }
+  .bg-background,
+  body { background-color: #fff4e8; }
+}
+
+.theme-forest {
+  @include surface-theme(
+    $bg: 140 35% 96%,
+    $fg: 155 40% 16%,
+    $card: 140 45% 99%,
+    $border: 145 25% 82%,
+    $surface-alpha: #f7fcf8,
+    $ink: #173a2a,
+    $dot-color: #173a2a22,
+    $primary: 150 55% 38%
+  );
+
+  .bg-white,
+  [class*="bg-white/"] { background-color: #f7fcf8 !important; }
+  .bg-ink { background-color: #173a2a !important; }
+  [class*="border-ink/"] { border-color: #cfe4d7 !important; }
+  .bg-background,
+  body { background-color: #f1f9f3; }
+}
+
+.theme-ocean {
+  @include surface-theme(
+    $bg: 205 75% 97%,
+    $fg: 210 55% 18%,
+    $card: 200 80% 99%,
+    $border: 205 35% 82%,
+    $surface-alpha: #f7fbff,
+    $ink: #0f2f4e,
+    $dot-color: #0f2f4e22,
+    $primary: 213 80% 52%
+  );
+
+  .bg-white,
+  [class*="bg-white/"] { background-color: #f7fbff !important; }
+  .bg-ink { background-color: #0f2f4e !important; }
+  [class*="border-ink/"] { border-color: #cfe0ee !important; }
+  .bg-background,
+  body { background-color: #eff7ff; }
+}
+
+.theme-candy {
+  @include surface-theme(
+    $bg: 330 100% 97%,
+    $fg: 325 35% 24%,
+    $card: 330 100% 99%,
+    $border: 330 40% 86%,
+    $surface-alpha: #fff8fc,
+    $ink: #54264b,
+    $dot-color: #54264b22,
+    $primary: 330 85% 65%
+  );
+
+  .bg-white,
+  [class*="bg-white/"] { background-color: #fff8fc !important; }
+  .bg-ink { background-color: #54264b !important; }
+  [class*="border-ink/"] { border-color: #f0d4e5 !important; }
+  .bg-background,
+  body { background-color: #fff0f8; }
+}
+
+.theme-midnight {
+  @include surface-theme(
+    $bg: 248 35% 8%,
+    $fg: 250 45% 94%,
+    $card: 248 30% 13%,
+    $border: 248 24% 23%,
+    $surface-alpha: #17152a,
+    $ink: #e8e3ff,
+    $ink-muted: #b9b2d9,
+    $paper: #0f0d1e,
+    $dot-color: #b9b2d918,
+    $muted: 248 24% 16%,
+    $muted-fg: 248 18% 65%
+  );
+
+  body,
+  .bg-background { background-color: #0f0d1e !important; color: #e8e3ff; }
+  .bg-white,
+  [class*="bg-white/"] { background-color: #17152a !important; }
+  .bg-ink { background-color: #e8e3ff !important; }
+  [class*="border-ink/"] { border-color: #34304f !important; }
+}
+
+.theme-royal {
+  @include surface-theme(
+    $bg: 285 40% 9%,
+    $fg: 285 45% 95%,
+    $card: 285 34% 14%,
+    $border: 285 25% 25%,
+    $surface-alpha: #24162f,
+    $ink: #f7e9ff,
+    $ink-muted: #cab6d9,
+    $paper: #1b1024,
+    $dot-color: #cab6d918,
+    $muted: 285 25% 17%,
+    $muted-fg: 285 18% 65%
+  );
+
+  body,
+  .bg-background { background-color: #1b1024 !important; color: #f7e9ff; }
+  .bg-white,
+  [class*="bg-white/"] { background-color: #24162f !important; }
+  .bg-ink { background-color: #f7e9ff !important; }
+  [class*="border-ink/"] { border-color: #443056 !important; }
+}
+
+.theme-cyber {
+  @include surface-theme(
+    $bg: 190 55% 5%,
+    $fg: 165 60% 92%,
+    $card: 190 45% 8%,
+    $border: 175 45% 22%,
+    $surface-alpha: #08191d,
+    $ink: #e6fff8,
+    $ink-muted: #9ed8ca,
+    $paper: #051015,
+    $dot-color: #00f5d422,
+    $primary: 170 100% 48%
+  );
+
+  body,
+  .bg-background { background-color: #051015 !important; color: #e6fff8; }
+  .bg-white,
+  [class*="bg-white/"] { background-color: #08191d !important; }
+  .bg-ink { background-color: #e6fff8 !important; }
+  [class*="border-ink/"] { border-color: #13414a !important; }
+}
+
+.theme-aurora {
+  @include surface-theme(
+    $bg: 188 55% 7%,
+    $fg: 165 55% 93%,
+    $card: 188 45% 11%,
+    $border: 170 35% 25%,
+    $surface-alpha: #0d2225,
+    $ink: #e8fff9,
+    $ink-muted: #9ed8cf,
+    $paper: #08161a,
+    $dot-color: #4ade8022,
+    $primary: 142 70% 58%
+  );
+
+  body,
+  .bg-background { background-color: #08161a !important; color: #e8fff9; }
+  .bg-white,
+  [class*="bg-white/"] { background-color: #0d2225 !important; }
+  .bg-ink { background-color: #e8fff9 !important; }
+  [class*="border-ink/"] { border-color: #1e4a48 !important; }
+}

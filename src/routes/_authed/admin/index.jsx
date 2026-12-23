@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Flag, Lock, Palette, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, Bug, Flag, Lock, Palette, ShieldCheck, Users } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { can } from "@/lib/permissions";
 
@@ -54,7 +54,7 @@ function AdminPortalPage() {
           </div>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Link
             to="/admin/users"
             className="group rounded-2xl border border-ink/10 bg-white p-6 transition hover:border-ink/30"
@@ -112,6 +112,21 @@ function AdminPortalPage() {
             </h2>
             <p className="mt-1 text-sm text-ink/55">
               Review user reports, take down doodles, and ban accounts.
+            </p>
+          </Link>
+
+          <Link
+            to="/admin/debug"
+            className="group rounded-2xl border border-ink/10 bg-white p-6 transition hover:border-ink/30"
+          >
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-grape/15 text-grape">
+              <Bug className="h-5 w-5" />
+            </span>
+            <h2 className="mt-4 font-display text-lg font-semibold text-ink group-hover:underline">
+              Debug Tools
+            </h2>
+            <p className="mt-1 text-sm text-ink/55">
+              Give yourself XP, Points, and accessories to test the shop and unlocks.
             </p>
           </Link>
         </div>

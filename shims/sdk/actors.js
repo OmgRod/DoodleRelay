@@ -5,11 +5,11 @@
 import { ActorHost, LocalActor } from "./actor-runtime.js";
 import { randomSuggestion, suggestionForPack } from "../../src/lib/relay/prompts.js";
 import { hasProfanity, maskProfanity } from "../../src/lib/profanity.js";
-import { EMOJI_PACKS } from "../../src/lib/progression.js";
+import { EMOJI_PACKS, PROMPT_PACKS } from "../../src/lib/progression.js";
 import { scoreGuessMatch } from "../../src/lib/matchScore.js";
 
 const ALLOWED_EMOJIS = new Set(Object.values(EMOJI_PACKS).flatMap((pack) => pack.emojis));
-const ALLOWED_PROMPT_PACKS = ["default", "gaming", "unhinged", "movies", "animals"];
+const ALLOWED_PROMPT_PACKS = Object.keys(PROMPT_PACKS);
 
 const SOLO_WAIT_MS = 12000;
 const GROUP_SIZE = 8;

@@ -46,6 +46,7 @@ import {
   normalizeEquipped,
   pointMultiplierForXp,
   isItemOwned,
+  keyFromItemId,
 } from "@/lib/progression";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -1498,6 +1499,98 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             data: { targetType, targetId, reason, reporterId: user.id },
           });
           return json({ ok: true, report });
+        }
+
+        // ── Admin debug tools: self XP/Points and item ownership ──
+        if (path === "admin-debug") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          if (!isAdminAccount(user)) return errorResponse("Forbidden", 403);
+          const action = String(body.action || "");
+          const itemFieldByCategory = {
+            theme: "equippedTheme",
+            brush: "equippedBrush",
+            frame: "equippedFrame",
+            title: "equippedTitle",
+            emoji: "equippedEmojis",
+            promptPack: "equippedPromptPack",
+          };
+          const defaultByCategory = {
+            theme: "theme-light",
+            brush: "brush-default",
+            frame: "frame-none",
+            title: null,
+            emoji: "emoji-default",
+            promptPack: "promptpack-default",
+          };
+          const debugState = async () => {
+            const [fresh, unlocks] = await Promise.all([
+              db.User.findUnique({ where: { id: user.id } }),
+              db.UserUnlock.findMany({ where: { userId: user.id }, select: { itemId: true } }),
+            ]);
+            const xp = fresh?.xp || 0;
+            return {
+              ok: true,
+              xp,
+              points: fresh?.points || 0,
+              level: levelProgress(xp).level,
+              levelProgress: levelProgress(xp),
+              equipped: normalizeEquipped(fresh),
+              ownedIds: unlocks.map((u) => u.itemId),
+            };
+          };
+
+          if (action === "grant") {
+            const parseDelta = (value) => {
+              if (value === undefined || value === null || value === "") return 0;
+              const n = Number(value);
+              if (!Number.isFinite(n)) return null;
+              return Math.max(-1000000, Math.min(1000000, Math.trunc(n)));
+            };
+            const xpDelta = parseDelta(body.xp);
+            const pointsDelta = parseDelta(body.points);
+            if (xpDelta === null || pointsDelta === null) return errorResponse("Invalid amount", 400);
+            const fresh = await db.User.findUnique({ where: { id: user.id } });
+            if (!fresh) return errorResponse("User not found", 404);
+            await db.User.update({
+              where: { id: user.id },
+              data: {
+                xp: Math.max(0, (fresh.xp || 0) + xpDelta),
+                points: Math.max(0, (fresh.points || 0) + pointsDelta),
+              },
+            });
+            return json(await debugState());
+          }
+
+          if (action === "item") {
+            const itemId = String(body.itemId || "");
+            const wantOwned = Boolean(body.owned);
+            const item = ALL_ITEMS[itemId];
+            if (!item || !item.category) return errorResponse("Unknown item", 400);
+            if (wantOwned) {
+              await db.UserUnlock.upsert({
+                where: { userId_itemId: { userId: user.id, itemId } },
+                create: { userId: user.id, itemId },
+                update: {},
+              });
+            } else {
+              await db.UserUnlock.deleteMany({ where: { userId: user.id, itemId } });
+              const fresh = await db.User.findUnique({ where: { id: user.id } });
+              const unlocks = await db.UserUnlock.findMany({ where: { userId: user.id }, select: { itemId: true } });
+              const stillOwned = isItemOwned(item, fresh?.xp || 0, unlocks.map((u) => u.itemId));
+              const equippedKey = normalizeEquipped(fresh)[item.category];
+              const itemKey = keyFromItemId(item.category, item.id);
+              if (!stillOwned && equippedKey === itemKey && itemFieldByCategory[item.category]) {
+                await db.User.update({
+                  where: { id: user.id },
+                  data: { [itemFieldByCategory[item.category]]: defaultByCategory[item.category] },
+                });
+              }
+            }
+            return json(await debugState());
+          }
+
+          return errorResponse("Invalid action", 400);
         }
 
         // ── Admin moderation actions ──

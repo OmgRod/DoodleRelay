@@ -45,7 +45,7 @@ function authHeaders() {
 
 function ItemPreview({ item }) {
   if (item.category === "theme") {
-    const colors = {
+    const colors = item.preview || {
       "theme-light": ["#FAFAFF", "#2C2249", "#FF488A"],
       "theme-dark": ["#17141F", "#F1EEF8", "#FF5C9D"],
       "theme-retro": ["#F8EBC8", "#1B2A4A", "#E4572E"],
@@ -79,7 +79,7 @@ function ItemPreview({ item }) {
     );
   }
   if (item.category === "frame") {
-    const ring = {
+    const ring = item.preview || {
       "frame-none": "border-ink/15",
       "frame-gold": "border-amber-400",
       "frame-pulse": "border-fuchsia-500",
@@ -178,7 +178,7 @@ function ShopPage() {
     return false;
   };
 
-  const items = Object.values(GROUPS[tab] || {}).filter((item) => item.source !== "level" || tab !== "theme");
+  const items = Object.values(GROUPS[tab] || {});
 
   return (
     <div className="min-h-screen bg-background">

@@ -70,6 +70,14 @@ export const THEMES = {
   retro: { id: "theme-retro", name: "Retro Arcade", category: "theme", kind: "theme", price: 400, source: "shop" },
   pastel: { id: "theme-pastel", name: "Pastel Dream", category: "theme", kind: "theme", price: 350, source: "shop" },
   oled: { id: "theme-oled", name: "OLED Black", category: "theme", kind: "theme", price: 500, source: "shop" },
+  sunset: { id: "theme-sunset", name: "Sunset Glow", category: "theme", kind: "theme", price: 600, source: "shop", preview: ["#FFF4E8", "#4A2238", "#FF6B5E"] },
+  forest: { id: "theme-forest", name: "Forest Whisper", category: "theme", kind: "theme", price: 650, source: "shop", preview: ["#F1F9F3", "#173A2A", "#2F9E6B"] },
+  ocean: { id: "theme-ocean", name: "Ocean Breeze", category: "theme", kind: "theme", price: 700, source: "shop", preview: ["#EFF7FF", "#0F2F4E", "#2F80ED"] },
+  candy: { id: "theme-candy", name: "Cotton Candy", category: "theme", kind: "theme", price: 550, source: "shop", preview: ["#FFF0F8", "#54264B", "#FF6FB5"] },
+  midnight: { id: "theme-midnight", name: "Midnight Indigo", category: "theme", kind: "theme", price: 0, source: "level", level: 12, preview: ["#0F0D1E", "#E8E3FF", "#8A7CFF"] },
+  royal: { id: "theme-royal", name: "Royal Velvet", category: "theme", kind: "theme", price: 0, source: "level", level: 25, preview: ["#1B1024", "#F7E9FF", "#C084FC"] },
+  cyber: { id: "theme-cyber", name: "Cyber Grid", category: "theme", kind: "theme", price: 0, source: "level", level: 36, preview: ["#051015", "#E6FFF8", "#00F5D4"] },
+  aurora: { id: "theme-aurora", name: "Aurora Dream", category: "theme", kind: "theme", price: 0, source: "level", level: 45, preview: ["#08161A", "#E8FFF9", "#4ADE80"] },
 };
 
 export const BRUSHES = {
@@ -77,30 +85,75 @@ export const BRUSHES = {
   neon: { id: "brush-neon", name: "Neon Nights", category: "brush", kind: "brush", price: 300, source: "shop", colors: ["#00F5FF", "#FF00E5", "#39FF14", "#FFE600", "#FF5C00", "#8A5CFF", "#00FFA3", "#FFFFFF"] },
   rainbow: { id: "brush-rainbow", name: "Rainbow Pop", category: "brush", kind: "brush", price: 450, source: "shop", colors: ["#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#00C7BE", "#007AFF", "#5856D6", "#AF52DE"] },
   monochrome: { id: "brush-mono", name: "Monochrome Ink", category: "brush", kind: "brush", price: 250, source: "shop", colors: ["#111111", "#333333", "#555555", "#777777", "#999999", "#BBBBBB", "#DDDDDD", "#FFFFFF"] },
+  sunset: { id: "brush-sunset", name: "Sunset Sorbet", category: "brush", kind: "brush", price: 350, source: "shop", colors: ["#FF6B5E", "#FF9F43", "#FFD166", "#F78FB3", "#B86BFF", "#5B4B8A", "#FFF1E6", "#3A2238"] },
+  ocean: { id: "brush-ocean", name: "Deep Ocean", category: "brush", kind: "brush", price: 400, source: "shop", colors: ["#00B4D8", "#0077B6", "#03045E", "#90E0EF", "#48CAE4", "#00F5D4", "#CAF0F8", "#023E8A"] },
+  candy: { id: "brush-candy", name: "Candy Shop", category: "brush", kind: "brush", price: 350, source: "shop", colors: ["#FF6FB5", "#FFB3D9", "#FFE066", "#A78BFA", "#7DD3FC", "#86EFAC", "#FDE68A", "#FFF1F8"] },
+  pastel: { id: "brush-pastel", name: "Pastel Cloud", category: "brush", kind: "brush", price: 400, source: "shop", colors: ["#FFB5C2", "#FFD6A5", "#FDFFB6", "#CAFFBF", "#9BF6FF", "#A0C4FF", "#BDB2FF", "#FFC6FF"] },
+  forest: { id: "brush-forest", name: "Forest Trail", category: "brush", kind: "brush", price: 350, source: "shop", colors: ["#1B4332", "#2D6A4F", "#40916C", "#52B788", "#74C69D", "#95D5B2", "#B7E4C7", "#D8F3DC"] },
+  lava: { id: "brush-lava", name: "Lava Lamp", category: "brush", kind: "brush", price: 450, source: "shop", colors: ["#FF2D00", "#FF6B00", "#FF9500", "#FFC300", "#B30000", "#6A040F", "#370617", "#F48C06"] },
+  bubblegum: { id: "brush-bubblegum", name: "Bubblegum Pop", category: "brush", kind: "brush", price: 0, source: "level", level: 16, colors: ["#FF4FA3", "#FF7AB8", "#FFA6CE", "#FFD1E8", "#A78BFA", "#7DD3FC", "#FDE68A", "#FFF0F8"] },
+  galaxy: { id: "brush-galaxy", name: "Galaxy Dust", category: "brush", kind: "brush", price: 0, source: "level", level: 32, colors: ["#0B1026", "#1B2A6B", "#3B3B98", "#6D5BD0", "#A66CFF", "#E0AAFF", "#FF6BD6", "#F8F0FF"] },
+  sakura: { id: "brush-sakura", name: "Sakura Breeze", category: "brush", kind: "brush", price: 0, source: "level", level: 48, colors: ["#FFE4EF", "#FFC2D9", "#FFA6C9", "#FF8FB8", "#F472B6", "#B98BA8", "#8A6A7A", "#5A3D4A"] },
 };
 
 export const FRAMES = {
   none: { id: "frame-none", name: "No Frame", category: "frame", kind: "frame", price: 0, source: "default" },
   gold: { id: "frame-gold", name: "Gold Ring", category: "frame", kind: "frame", price: 400, source: "shop" },
   pulse: { id: "frame-pulse", name: "Pulse Frame", category: "frame", kind: "frame", price: 500, source: "shop" },
+  silver: { id: "frame-silver", name: "Silver Ring", category: "frame", kind: "frame", price: 300, source: "shop", ring: "ring-2 ring-slate-400", preview: "border-slate-400" },
+  emerald: { id: "frame-emerald", name: "Emerald Ring", category: "frame", kind: "frame", price: 450, source: "shop", ring: "ring-2 ring-emerald-400", preview: "border-emerald-400" },
+  ruby: { id: "frame-ruby", name: "Ruby Ring", category: "frame", kind: "frame", price: 450, source: "shop", ring: "ring-2 ring-rose-500", preview: "border-rose-500" },
+  sunny: { id: "frame-sunny", name: "Sunny Ring", category: "frame", kind: "frame", price: 500, source: "shop", ring: "ring-2 ring-amber-300", preview: "border-amber-300" },
+  rainbow: { id: "frame-rainbow", name: "Rainbow Ring", category: "frame", kind: "frame", price: 600, source: "shop", ring: "ring-2 ring-fuchsia-400", preview: "border-fuchsia-400" },
   aurora: { id: "frame-aurora", name: "Aurora Frame", category: "frame", kind: "frame", price: 0, source: "level", level: 6 },
   bronze: { id: "frame-bronze", name: "Bronze Prestige", category: "frame", kind: "frame", price: 0, source: "level", level: 3 },
   legend: { id: "frame-legend", name: "Legend Halo", category: "frame", kind: "frame", price: 0, source: "level", level: 10 },
+  circuit: { id: "frame-circuit", name: "Circuit Frame", category: "frame", kind: "frame", price: 0, source: "level", level: 12, ring: "ring-2 ring-cyan-400", preview: "border-cyan-400" },
+  sunburst: { id: "frame-sunburst", name: "Sunburst Frame", category: "frame", kind: "frame", price: 0, source: "level", level: 18, ring: "ring-2 ring-orange-400", preview: "border-orange-400" },
+  crystal: { id: "frame-crystal", name: "Crystal Frame", category: "frame", kind: "frame", price: 0, source: "level", level: 25, ring: "ring-2 ring-sky-300", preview: "border-sky-300" },
+  nebula: { id: "frame-nebula", name: "Nebula Frame", category: "frame", kind: "frame", price: 0, source: "level", level: 34, ring: "ring-2 ring-indigo-400", preview: "border-indigo-400" },
+  prism: { id: "frame-prism", name: "Prism Frame", category: "frame", kind: "frame", price: 0, source: "level", level: 42, ring: "ring-2 ring-violet-400 animate-pulse", preview: "border-violet-400" },
+  mastery: { id: "frame-mastery", name: "Mastery Halo", category: "frame", kind: "frame", price: 0, source: "level", level: 50, ring: "ring-2 ring-yellow-300", preview: "border-yellow-300" },
 };
 
 export const TITLES = {
   title_doodle_chef: { id: "title_doodle_chef", name: "Doodle Chef", category: "title", kind: "title", price: 350, source: "shop" },
   title_chaos_artist: { id: "title_chaos_artist", name: "Chaos Artist", category: "title", kind: "title", price: 500, source: "shop" },
   title_prompt_wizard: { id: "title_prompt_wizard", name: "Prompt Wizard", category: "title", kind: "title", price: 450, source: "shop" },
+  title_pixel_pirate: { id: "title_pixel_pirate", name: "Pixel Pirate", category: "title", kind: "title", price: 400, source: "shop" },
+  title_snack_artist: { id: "title_snack_artist", name: "Snack Artist", category: "title", kind: "title", price: 350, source: "shop" },
+  title_doodle_detective: { id: "title_doodle_detective", name: "Doodle Detective", category: "title", kind: "title", price: 500, source: "shop" },
+  title_chaos_curator: { id: "title_chaos_curator", name: "Chaos Curator", category: "title", kind: "title", price: 550, source: "shop" },
+  title_wave_rider: { id: "title_wave_rider", name: "Wave Rider", category: "title", kind: "title", price: 450, source: "shop" },
+  title_star_collector: { id: "title_star_collector", name: "Star Collector", category: "title", kind: "title", price: 600, source: "shop" },
   title_rising_star: { id: "title_rising_star", name: "Rising Star", category: "title", kind: "title", price: 0, source: "level", level: 2 },
   title_relay_legend: { id: "title_relay_legend", name: "Relay Legend", category: "title", kind: "title", price: 0, source: "level", level: 5 },
   title_doodle_deity: { id: "title_doodle_deity", name: "Doodle Deity", category: "title", kind: "title", price: 0, source: "level", level: 10 },
+  title_prompt_paladin: { id: "title_prompt_paladin", name: "Prompt Paladin", category: "title", kind: "title", price: 0, source: "level", level: 14 },
+  title_sketch_sorcerer: { id: "title_sketch_sorcerer", name: "Sketch Sorcerer", category: "title", kind: "title", price: 0, source: "level", level: 20 },
+  title_midnight_maestro: { id: "title_midnight_maestro", name: "Midnight Maestro", category: "title", kind: "title", price: 0, source: "level", level: 24 },
+  title_color_commander: { id: "title_color_commander", name: "Color Commander", category: "title", kind: "title", price: 0, source: "level", level: 28 },
+  title_line_legend: { id: "title_line_legend", name: "Line Legend", category: "title", kind: "title", price: 0, source: "level", level: 30 },
+  title_galaxy_artist: { id: "title_galaxy_artist", name: "Galaxy Artist", category: "title", kind: "title", price: 0, source: "level", level: 38 },
+  title_relay_grandmaster: { id: "title_relay_grandmaster", name: "Relay Grandmaster", category: "title", kind: "title", price: 0, source: "level", level: 40 },
+  title_aurora_artist: { id: "title_aurora_artist", name: "Aurora Artist", category: "title", kind: "title", price: 0, source: "level", level: 45 },
+  title_doodle_legend: { id: "title_doodle_legend", name: "Doodle Legend", category: "title", kind: "title", price: 0, source: "level", level: 50 },
 };
 
 export const EMOJI_PACKS = {
   default: { id: "emoji-default", name: "Starter Pack", category: "emoji", kind: "emoji", price: 0, source: "default", emojis: ["😂", "🔥", "👏", "🤔", "😮", "❤️"] },
   party: { id: "emoji-party", name: "Party Pack", category: "emoji", kind: "emoji", price: 250, source: "shop", emojis: ["🎉", "🥳", "🍕", "🎨", "✨", "🕺"] },
   animals: { id: "emoji-animals", name: "Animal Pack", category: "emoji", kind: "emoji", price: 300, source: "shop", emojis: ["🐱", "🐶", "🦆", "🐸", "🦄", "🐢"] },
+  food: { id: "emoji-food", name: "Food Pack", category: "emoji", kind: "emoji", price: 300, source: "shop", emojis: ["🍕", "🍔", "🍟", "🌮", "🍩", "🍪"] },
+  space: { id: "emoji-space", name: "Space Pack", category: "emoji", kind: "emoji", price: 350, source: "shop", emojis: ["🚀", "🛸", "🌕", "⭐", "👽", "🪐"] },
+  spooky: { id: "emoji-spooky", name: "Spooky Pack", category: "emoji", kind: "emoji", price: 350, source: "shop", emojis: ["👻", "🎃", "🕷️", "🦇", "💀", "🧙"] },
+  sports: { id: "emoji-sports", name: "Sports Pack", category: "emoji", kind: "emoji", price: 300, source: "shop", emojis: ["⚽", "🏀", "🎾", "🏆", "🥇", "🚴"] },
+  music: { id: "emoji-music", name: "Music Pack", category: "emoji", kind: "emoji", price: 350, source: "shop", emojis: ["🎸", "🎤", "🥁", "🎧", "🎹", "🎵"] },
+  weather: { id: "emoji-weather", name: "Weather Pack", category: "emoji", kind: "emoji", price: 300, source: "shop", emojis: ["☀️", "🌧️", "⚡", "❄️", "🌈", "🌙"] },
+  fantasy: { id: "emoji-fantasy", name: "Fantasy Pack", category: "emoji", kind: "emoji", price: 0, source: "level", level: 15, emojis: ["🐉", "🧝", "⚔️", "🔮", "🦄", "🏰"] },
+  neon: { id: "emoji-neon", name: "Neon Pack", category: "emoji", kind: "emoji", price: 0, source: "level", level: 22, emojis: ["💠", "⚡", "🌀", "✨", "💫", "🔷"] },
+  oceanlife: { id: "emoji-ocean", name: "Ocean Pack", category: "emoji", kind: "emoji", price: 0, source: "level", level: 30, emojis: ["🐠", "🐙", "🦈", "🌊", "🐚", "🪸"] },
+  festival: { id: "emoji-festival", name: "Festival Pack", category: "emoji", kind: "emoji", price: 0, source: "level", level: 40, emojis: ["🎆", "🎊", "🏮", "🎐", "🎏", "🎎"] },
 };
 
 export const PROMPT_PACKS = {
@@ -109,6 +162,15 @@ export const PROMPT_PACKS = {
   unhinged: { id: "promptpack-unhinged", name: "Unhinged Pack", category: "promptPack", kind: "promptPack", price: 300, source: "shop" },
   movies: { id: "promptpack-movies", name: "Movies Pack", category: "promptPack", kind: "promptPack", price: 350, source: "shop" },
   animals: { id: "promptpack-animals", name: "Animals Pack", category: "promptPack", kind: "promptPack", price: 300, source: "shop" },
+  food: { id: "promptpack-food", name: "Food Pack", category: "promptPack", kind: "promptPack", price: 350, source: "shop" },
+  school: { id: "promptpack-school", name: "School Pack", category: "promptPack", kind: "promptPack", price: 350, source: "shop" },
+  travel: { id: "promptpack-travel", name: "Travel Pack", category: "promptPack", kind: "promptPack", price: 350, source: "shop" },
+  sports: { id: "promptpack-sports", name: "Sports Pack", category: "promptPack", kind: "promptPack", price: 350, source: "shop" },
+  fantasy: { id: "promptpack-fantasy", name: "Fantasy Pack", category: "promptPack", kind: "promptPack", price: 400, source: "shop" },
+  scifi: { id: "promptpack-scifi", name: "Sci-Fi Pack", category: "promptPack", kind: "promptPack", price: 0, source: "level", level: 20 },
+  spooky: { id: "promptpack-spooky", name: "Spooky Pack", category: "promptPack", kind: "promptPack", price: 0, source: "level", level: 28 },
+  myth: { id: "promptpack-myth", name: "Mythology Pack", category: "promptPack", kind: "promptPack", price: 0, source: "level", level: 35 },
+  cosmic: { id: "promptpack-cosmic", name: "Cosmic Pack", category: "promptPack", kind: "promptPack", price: 0, source: "level", level: 44 },
 };
 
 export const LEVEL_UNLOCKS = [
@@ -120,6 +182,36 @@ export const LEVEL_UNLOCKS = [
   { level: 8, itemId: null, kind: "perk", name: "+25% Points from matches" },
   { level: 10, itemId: "title_doodle_deity", kind: "title", name: "Doodle Deity title" },
   { level: 10, itemId: "frame-legend", kind: "frame", name: "Legend Halo frame" },
+  { level: 12, itemId: "theme-midnight", kind: "theme", name: "Midnight Indigo theme" },
+  { level: 12, itemId: "frame-circuit", kind: "frame", name: "Circuit Frame" },
+  { level: 14, itemId: "title_prompt_paladin", kind: "title", name: "Prompt Paladin title" },
+  { level: 15, itemId: "emoji-fantasy", kind: "emoji", name: "Fantasy emoji pack" },
+  { level: 16, itemId: "brush-bubblegum", kind: "brush", name: "Bubblegum Pop brush" },
+  { level: 18, itemId: "frame-sunburst", kind: "frame", name: "Sunburst Frame" },
+  { level: 20, itemId: "title_sketch_sorcerer", kind: "title", name: "Sketch Sorcerer title" },
+  { level: 20, itemId: "promptpack-scifi", kind: "promptPack", name: "Sci-Fi prompt pack" },
+  { level: 22, itemId: "emoji-neon", kind: "emoji", name: "Neon emoji pack" },
+  { level: 24, itemId: "title_midnight_maestro", kind: "title", name: "Midnight Maestro title" },
+  { level: 25, itemId: "theme-royal", kind: "theme", name: "Royal Velvet theme" },
+  { level: 25, itemId: "frame-crystal", kind: "frame", name: "Crystal Frame" },
+  { level: 28, itemId: "title_color_commander", kind: "title", name: "Color Commander title" },
+  { level: 28, itemId: "promptpack-spooky", kind: "promptPack", name: "Spooky prompt pack" },
+  { level: 30, itemId: "title_line_legend", kind: "title", name: "Line Legend title" },
+  { level: 30, itemId: "emoji-ocean", kind: "emoji", name: "Ocean emoji pack" },
+  { level: 32, itemId: "brush-galaxy", kind: "brush", name: "Galaxy Dust brush" },
+  { level: 34, itemId: "frame-nebula", kind: "frame", name: "Nebula Frame" },
+  { level: 35, itemId: "promptpack-myth", kind: "promptPack", name: "Mythology prompt pack" },
+  { level: 36, itemId: "theme-cyber", kind: "theme", name: "Cyber Grid theme" },
+  { level: 38, itemId: "title_galaxy_artist", kind: "title", name: "Galaxy Artist title" },
+  { level: 40, itemId: "title_relay_grandmaster", kind: "title", name: "Relay Grandmaster title" },
+  { level: 40, itemId: "emoji-festival", kind: "emoji", name: "Festival emoji pack" },
+  { level: 42, itemId: "frame-prism", kind: "frame", name: "Prism Frame" },
+  { level: 44, itemId: "promptpack-cosmic", kind: "promptPack", name: "Cosmic prompt pack" },
+  { level: 45, itemId: "theme-aurora", kind: "theme", name: "Aurora Dream theme" },
+  { level: 45, itemId: "title_aurora_artist", kind: "title", name: "Aurora Artist title" },
+  { level: 48, itemId: "brush-sakura", kind: "brush", name: "Sakura Breeze brush" },
+  { level: 50, itemId: "title_doodle_legend", kind: "title", name: "Doodle Legend title" },
+  { level: 50, itemId: "frame-mastery", kind: "frame", name: "Mastery Halo frame" },
 ];
 
 export const CATEGORY_LABELS = {
@@ -227,13 +319,15 @@ export function titleName(itemId) {
 
 export function frameClass(frameKey) {
   return (
+    FRAMES[frameKey]?.ring ??
     {
       gold: "ring-2 ring-amber-400",
       pulse: "ring-2 ring-fuchsia-500 animate-pulse",
       bronze: "ring-2 ring-amber-700",
       aurora: "ring-2 ring-teal-400",
       legend: "ring-2 ring-berry",
-    }[frameKey] || ""
+    }[frameKey] ??
+    ""
   );
 }
 
@@ -262,19 +356,24 @@ export function computeRewardBreakdown(counts, { dailyFirst = false, multiplier 
   return { rows, xp, points, crowns: Math.max(0, Math.trunc(Number(crowns) || 0)) };
 }
 
+const DARK_THEME_KEYS = new Set(["dark", "oled", "midnight", "royal", "cyber", "aurora"]);
+
 export function themeClass(themeKey) {
-  return ["dark", "retro", "pastel", "oled"].includes(themeKey) ? themeKey : "light";
+  return THEMES[themeKey] ? themeKey : "light";
 }
 
 /** Apply a theme to the document root and remember it for the next page load. */
 export function applyTheme(themeKey) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  const key = ["light", "dark", "retro", "pastel", "oled"].includes(themeKey) ? themeKey : "light";
-  root.classList.remove("dark", "theme-retro", "theme-pastel", "theme-oled");
-  // OLED is a dark surface theme, so it needs the dark utility overrides too.
-  if (key === "dark" || key === "oled") root.classList.add("dark");
-  if (key === "retro" || key === "pastel" || key === "oled") root.classList.add(`theme-${key}`);
+  const key = THEMES[themeKey] ? themeKey : "light";
+  const themeClasses = Object.keys(THEMES)
+    .filter((name) => name !== "light" && name !== "dark")
+    .map((name) => `theme-${name}`);
+  root.classList.remove("dark", ...themeClasses);
+  // Dark surface themes need the dark utility overrides too.
+  if (DARK_THEME_KEYS.has(key)) root.classList.add("dark");
+  if (key !== "light" && key !== "dark") root.classList.add(`theme-${key}`);
   try {
     window.localStorage.setItem("doodlerelay_theme", key);
   } catch { /* ignore */ }
