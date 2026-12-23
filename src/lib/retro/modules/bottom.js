@@ -246,7 +246,9 @@ export const BOTTOM = `
       html += '<div class="clear"></div></div>';
       html += '<div class="label">Drawing time</div><div class="row">';
       for (i = 0; i < DRAW_TIMES.length; i++) {
-        html += '<button class="mini' + (settings.drawSeconds === DRAW_TIMES[i] ? " on" : "") + '" data-time="' + DRAW_TIMES[i] + '">' + DRAW_TIMES[i] + "s</button>";
+        var timeOn = settings.untimed ? DRAW_TIMES[i] === 0 : DRAW_TIMES[i] === settings.drawSeconds;
+        var timeLabel = DRAW_TIMES[i] ? DRAW_TIMES[i] + "s" : "No timer";
+        html += '<button class="mini' + (timeOn ? " on" : "") + '" data-time="' + DRAW_TIMES[i] + '">' + timeLabel + "</button>";
       }
       html += '<div class="clear"></div></div>';
       html += '<div class="row">'
@@ -282,11 +284,13 @@ export const BOTTOM = `
           if (timeVal !== null) {
             bindNode(node, "click", function () {
               var current = settingsOf();
+              var secs = parseInt(timeVal, 10) || 0;
               send({
                 type: "settings",
-                drawSeconds: parseInt(timeVal, 10) || 60,
+                drawSeconds: secs || current.drawSeconds,
                 guessSeconds: current.guessSeconds,
-                closingStep: current.closingStep
+                closingStep: current.closingStep,
+                untimed: secs === 0
               });
             });
             return;
@@ -305,7 +309,8 @@ export const BOTTOM = `
           type: "settings",
           drawSeconds: current.drawSeconds,
           guessSeconds: current.guessSeconds,
-          closingStep: !current.closingStep
+          closingStep: !current.closingStep,
+          untimed: current.untimed
         });
       });
       bind("botBtn", "click", function () { send({ type: "add_bot" }); });

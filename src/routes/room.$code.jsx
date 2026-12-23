@@ -44,7 +44,7 @@ function hasValidSeat(you) {
 function RoomPage() {
   const { code } = Route.useParams();
   const roomCode = normalizeCode(code);
-  const { state, assignment, status, error, clearError, send } = useRoom(roomCode);
+  const { state, assignment, status, error, kickedMessage, clearError, send } = useRoom(roomCode);
   const { user, isLoadingAuth } = useAuth();
   const navigate = useNavigate();
   const recorded = useRef(false);
@@ -54,7 +54,11 @@ function RoomPage() {
       toast.error("That room does not exist. You were sent home.");
       navigate({ to: "/", replace: true });
     }
-  }, [status, navigate]);
+    if (status === "kicked") {
+      toast.error(kickedMessage || "The host removed you from the room.");
+      navigate({ to: "/", replace: true });
+    }
+  }, [status, kickedMessage, navigate]);
 
   const normalizedState = state
     ? {
@@ -67,6 +71,7 @@ function RoomPage() {
           drawSeconds: 60,
           guessSeconds: 45,
           closingStep: false,
+          untimed: false,
           ...(state.settings || {}),
         },
         seats: Array.isArray(state.seats) ? state.seats : [],
@@ -109,6 +114,14 @@ function RoomPage() {
   }, [user, normalizedState, roomCode, isHost]);
 
   if (!normalizedState) {
+    if (status === "kicked") {
+      return (
+        <RoomStatus
+          title="Removed from the room"
+          body="The host removed you. Taking you home…"
+        />
+      );
+    }
     if (status === "not_found") {
       return (
         <RoomStatus
@@ -143,7 +156,7 @@ function RoomPage() {
   }
 
   return (
-    <GameShell code={roomCode} state={normalizedState} phase={phaseLabel(normalizedState)}>
+    <GameShell code={roomCode} state={normalizedState} send={send} phase={phaseLabel(normalizedState)}>
       {error && (
         <div className="fixed bottom-4 left-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2">
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-berry/30 bg-white px-4 py-2.5 text-sm text-ink shadow-lg">

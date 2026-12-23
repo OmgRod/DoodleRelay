@@ -65,7 +65,8 @@ export const STAGE = `
     return {
       drawSeconds: Number(s.drawSeconds) || 60,
       guessSeconds: Number(s.guessSeconds) || 45,
-      closingStep: !!s.closingStep
+      closingStep: !!s.closingStep,
+      untimed: !!s.untimed
     };
   }
 

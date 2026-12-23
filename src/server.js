@@ -49,6 +49,13 @@ function bridgeWebSocketToActor(ws, actorConn, roomCode) {
     if (ws.readyState === 1) {
       ws.send(JSON.stringify(msg));
     }
+    if (msg.type === "kicked") {
+      try {
+        ws.close(4001, "kicked");
+      } catch {
+        // Socket already closed.
+      }
+    }
   };
 
   const sub = actorConn.subscribe(sendToWs);

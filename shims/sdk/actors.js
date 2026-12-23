@@ -348,6 +348,7 @@ class LocalRelayRoom extends LocalActor {
     closed: false,
     full: false,
     maxPlayers: 12,
+    kicked: [],
     mode: "normal",
     rounds: 3,
     round: 1,
@@ -368,6 +369,7 @@ class LocalRelayRoom extends LocalActor {
       drawSeconds: 60,
       guessSeconds: 45,
       closingStep: false,
+      untimed: false,
     },
   };
 
@@ -381,6 +383,44 @@ class LocalRelayRoom extends LocalActor {
     while (used.has(candidate)) candidate += 1;
     this.state.nextSeatNum = candidate + 1;
     return candidate;
+  }
+
+  _playerIdentityKeys(conn, msg = {}, player = null) {
+    const keys = [conn?.id, msg?.connectionId, msg?.deviceId, msg?.userId];
+    if (player) {
+      keys.push(player.connId, player.id, player.deviceId, player.userId);
+    }
+    return keys.filter((key) => key !== undefined && key !== null && String(key)).map(String);
+  }
+
+  _isKicked(conn, msg = {}, player = null) {
+    const kicked = Array.isArray(this.state.kicked) ? this.state.kicked : [];
+    if (!kicked.length) return false;
+    const keys = this._playerIdentityKeys(conn, msg, player);
+    return keys.some((key) => kicked.includes(key));
+  }
+
+  _markKicked(conn, msg = {}, player = null) {
+    this.state.kicked = Array.isArray(this.state.kicked) ? this.state.kicked : [];
+    for (const key of this._playerIdentityKeys(conn, msg, player)) {
+      if (!this.state.kicked.includes(key)) this.state.kicked.push(key);
+    }
+    if (this.state.kicked.length > 200) {
+      this.state.kicked = this.state.kicked.slice(-200);
+    }
+  }
+
+  _adjustGameAfterRemoval() {
+    const seated = this._getOrderedSeatedPlayers();
+    const closing = Boolean(this.state.settings?.closingStep);
+    if (this.state.phase === "prompts") {
+      this.state.totalTurns = getTotalTurns(seated.length, closing);
+    } else if (this.state.phase === "turn") {
+      const turn = Math.max(0, Number(this.state.turn) || 0);
+      const wanted = getTotalTurns(seated.length, closing);
+      const oldTotal = Math.max(1, Number(this.state.totalTurns) || 0);
+      this.state.totalTurns = Math.max(turn + 1, Math.min(oldTotal, wanted));
+    }
   }
 
   _ensureHost() {
@@ -431,11 +471,13 @@ class LocalRelayRoom extends LocalActor {
       drawSeconds: 60,
       guessSeconds: 45,
       closingStep: false,
+      untimed: false,
       ...(this.state.settings || {}),
     };
 
     const mode = this.state.mode || "normal";
     const animation = mode === "animation";
+    const deadline = settings.untimed ? 0 : this.state.deadline;
     const seatedByConn = new Map(ordered.map((p) => [p.connId, p]));
     const draftFor = (seat) => {
       const draft = this.state.drafts?.[seat];
@@ -453,7 +495,7 @@ class LocalRelayRoom extends LocalActor {
             prompt: "",
             stageLabel: "Frame 1",
             stageValue: "Draw anything you like — it starts the loop",
-            deadline: this.state.deadline,
+            deadline,
             done: Boolean(seed || p?.done),
             mine: seed?.strokes || [],
             ar: seed?.ar || 4 / 3,
@@ -463,7 +505,7 @@ class LocalRelayRoom extends LocalActor {
           assignments[s.connId] = {
             kind: "prompt",
             turn: -1,
-            deadline: this.state.deadline,
+            deadline,
             done: Boolean(p?.done),
             mine: p?.prompt || "",
           };
@@ -497,7 +539,7 @@ class LocalRelayRoom extends LocalActor {
               animation && prevStep?.kind === "draw"
                 ? prevStep?.drawing || prevStep?.strokes || []
                 : null,
-            deadline: this.state.deadline,
+            deadline,
             done: Boolean(p?.done || alreadyDone),
             mine: alreadyDone ? prevStep?.drawing || prevStep?.strokes || [] : [],
             ar: prevStep?.ar || 4 / 3,
@@ -510,7 +552,7 @@ class LocalRelayRoom extends LocalActor {
             drawing: prevStep?.strokes || prevStep?.drawing || [],
             strokes: prevStep?.strokes || prevStep?.drawing || [],
             ar: prevStep?.ar || 4 / 3,
-            deadline: this.state.deadline,
+            deadline,
             done: Boolean(p?.done || alreadyDone),
             mine: alreadyDone ? prevStep?.text || "" : "",
           };
@@ -604,11 +646,12 @@ class LocalRelayRoom extends LocalActor {
         status: "open",
         started: saved.phase !== "lobby",
         phase: saved.phase || "lobby",
-        mode: saved.mode || "normal",
+        mode: saved.mode === "untimed" ? "normal" : saved.mode || "normal",
         players: saved.players || {},
         nextSeatNum: Number(saved.nextSeatNum) || 0,
         strokes: Array.isArray(saved.strokes) ? saved.strokes : [],
         messages: Array.isArray(saved.messages) ? saved.messages : [],
+        kicked: Array.isArray(saved.kicked) ? saved.kicked : [],
         seedDrawings: saved.seedDrawings && typeof saved.seedDrawings === "object" ? saved.seedDrawings : {},
         drafts: {},
         scores: saved.scores && typeof saved.scores === "object" ? saved.scores : {},
@@ -619,6 +662,7 @@ class LocalRelayRoom extends LocalActor {
           drawSeconds: 60,
           guessSeconds: 45,
           closingStep: false,
+          untimed: saved.mode === "untimed",
           ...(saved.settings || {}),
         },
       };
@@ -654,6 +698,9 @@ class LocalRelayRoom extends LocalActor {
     const existing = this.state.players[conn.id];
     if (existing && !existing.isBot) {
       delete this.state.players[conn.id];
+      this._ensureHost();
+      this._adjustGameAfterRemoval();
+      await this._maybeAdvancePhase();
     }
     this._ensureHost();
     await this.storage.put("state", this.state);
@@ -796,13 +843,25 @@ class LocalRelayRoom extends LocalActor {
           ],
         }));
       }
+      const firstTurns = this.state.totalTurns ?? getTotalTurns(seated.length, this.state.settings?.closingStep);
+      if (firstTurns <= 0) {
+        this.state.phase = "reveal";
+        this.state.revealIndex = 0;
+        this.state.deadline = 0;
+        this.state.drafts = {};
+        if (this.state.mode === "score") this._evaluateScores(seated);
+        return;
+      }
       this.state.phase = "turn";
       this.state.turn = 0;
       this.state.drafts = {};
-      this.state.deadline = Date.now() + (this.state.settings?.drawSeconds || 60) * 1000;
+      this.state.deadline =
+        this.state.settings?.untimed
+          ? 0
+          : Date.now() + (this.state.settings?.drawSeconds || 60) * 1000;
     } else if (this.state.phase === "turn") {
       const nextTurn = (this.state.turn || 0) + 1;
-      const targetTurns = this.state.totalTurns || getTotalTurns(seated.length, this.state.settings?.closingStep);
+      const targetTurns = this.state.totalTurns ?? getTotalTurns(seated.length, this.state.settings?.closingStep);
       if (nextTurn >= targetTurns) {
         this.state.phase = "reveal";
         this.state.revealIndex = 0;
@@ -815,8 +874,10 @@ class LocalRelayRoom extends LocalActor {
       this.state.drafts = {};
       const isDraw = this.state.mode === "animation" || nextTurn % 2 === 0;
       this.state.deadline =
-        Date.now() +
-        (isDraw ? this.state.settings?.drawSeconds || 60 : this.state.settings?.guessSeconds || 45) * 1000;
+        this.state.settings?.untimed
+          ? 0
+          : Date.now() +
+            (isDraw ? this.state.settings?.drawSeconds || 60 : this.state.settings?.guessSeconds || 45) * 1000;
     } else {
       return;
     }
@@ -888,6 +949,10 @@ class LocalRelayRoom extends LocalActor {
   async handleMessage(conn, msg) {
     if (!msg || typeof msg !== "object") return;
     const isHost = conn.id === this.state.hostConnId;
+    if (msg.type !== "sync" && this._isKicked(conn, msg)) {
+      conn.send({ type: "kicked", message: "The host removed you from this room." });
+      return;
+    }
     await this._tick();
 
     if (msg.type === "sync") {
@@ -1071,7 +1136,34 @@ class LocalRelayRoom extends LocalActor {
           msg.closingStep !== undefined
             ? Boolean(msg.closingStep)
             : Boolean(this.state.settings.closingStep),
+        untimed:
+          msg.untimed !== undefined
+            ? Boolean(msg.untimed)
+            : Boolean(this.state.settings.untimed),
       };
+    } else if (msg.type === "kick") {
+      if (!isHost) return;
+      const targetSeat = Number(msg.seat);
+      if (!Number.isFinite(targetSeat)) return;
+      const targetKey = Object.keys(this.state.players || {}).find(
+        (key) => key !== conn.id && this.state.players[key]?.seat === targetSeat
+      );
+      if (!targetKey) return;
+      const target = this.state.players[targetKey];
+      const targetConnId = target.connId || targetKey;
+      const targetConn = this.getConnections().find(
+        (c) => c.id === targetConnId || c.id === targetKey
+      );
+      this._markKicked({ id: targetConnId }, {}, target);
+      delete this.state.players[targetKey];
+      if (target?.seat !== undefined && this.state.drafts) delete this.state.drafts[target.seat];
+      this._ensureHost();
+      if (targetConn) {
+        targetConn.send({ type: "kicked", message: "The host removed you from this room." });
+        if (typeof targetConn.close === "function") targetConn.close();
+      }
+      this._adjustGameAfterRemoval();
+      await this._maybeAdvancePhase();
     } else if (msg.type === "stroke") {
       this.state.strokes.push(msg.stroke);
     } else if (msg.type === "clear") {
@@ -1084,7 +1176,7 @@ class LocalRelayRoom extends LocalActor {
       this.state.status = "playing";
       this.state.started = true;
       this.state.turn = 0;
-      this.state.deadline = Date.now() + PROMPT_SECONDS * 1000;
+      this.state.deadline = this.state.settings?.untimed ? 0 : Date.now() + PROMPT_SECONDS * 1000;
       this.state.books = [];
       this.state.revealIndex = 0;
       this.state.seedDrawings = {};

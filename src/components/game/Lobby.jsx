@@ -26,6 +26,7 @@ export default function Lobby({ code, state, send }) {
     drawSeconds: 60,
     guessSeconds: 45,
     closingStep: false,
+    untimed: false,
   };
   const seats = Array.isArray(state?.seats) ? state.seats : [];
   const isHost = !!state?.you?.isHost;
@@ -168,10 +169,11 @@ export default function Lobby({ code, state, send }) {
                         type: "settings",
                         drawSeconds: seconds,
                         guessSeconds: settings.guessSeconds,
+                        untimed: false,
                       })
                     }
                     className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                      settings.drawSeconds === seconds
+                      !settings.untimed && settings.drawSeconds === seconds
                         ? "bg-ink text-paper"
                         : "bg-ink/5 text-ink/60 hover:bg-ink/10"
                     }`}
@@ -179,6 +181,23 @@ export default function Lobby({ code, state, send }) {
                     {seconds}s
                   </button>
                 ))}
+                <button
+                  onClick={() =>
+                    send({
+                      type: "settings",
+                      drawSeconds: settings.drawSeconds,
+                      guessSeconds: settings.guessSeconds,
+                      untimed: true,
+                    })
+                  }
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    settings.untimed
+                      ? "bg-ink text-paper"
+                      : "bg-ink/5 text-ink/60 hover:bg-ink/10"
+                  }`}
+                >
+                  No timer
+                </button>
               </div>
             </div>
 
@@ -194,6 +213,7 @@ export default function Lobby({ code, state, send }) {
                       drawSeconds: settings.drawSeconds,
                       guessSeconds: settings.guessSeconds,
                       closingStep: event.target.checked,
+                      untimed: !!settings.untimed,
                     })
                   }
                   className="h-3.5 w-3.5 accent-ink"
@@ -277,7 +297,7 @@ export default function Lobby({ code, state, send }) {
               )}
               {activeInfo === "time" && (
                 <span>
-                  Controls how many seconds (60s, 90s, or 120s) each player has to sketch their assigned prompt or drawing during the drawing phase. Choose longer times for detailed masterpieces or shorter times for frantic sketching!
+                  Controls how many seconds (60s, 90s, or 120s) each player has to sketch their assigned prompt or drawing during the drawing phase. Choose longer times for detailed masterpieces or shorter times for frantic sketching! Pick No timer to turn all timers off for any mode.
                 </span>
               )}
               {activeInfo === "closing" && (

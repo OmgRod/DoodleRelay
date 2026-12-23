@@ -17,7 +17,7 @@ export const MAIN = `
       you ? you.seat : "-",
       you && you.isHost ? "h" : "-",
       reveal ? reveal.index : "-",
-      state && state.phase === "lobby" ? String(settings.drawSeconds) + ":" + (settings.closingStep ? "1" : "0") : "-",
+      state && state.phase === "lobby" ? String(settings.drawSeconds) + ":" + (settings.closingStep ? "1" : "0") + ":" + (settings.untimed ? "1" : "0") : "-",
       state && state.phase === "lobby" && joined ? seatsLobbySig() : "-"
     ].join("|");
   }

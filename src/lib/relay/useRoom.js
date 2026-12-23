@@ -62,6 +62,7 @@ export default function useRoom(code) {
   const [assignment, setAssignment] = useState(null);
   const [status, setStatus] = useState("connecting");
   const [error, setError] = useState("");
+  const [kickedMessage, setKickedMessage] = useState("");
   const roomRef = useRef(null);
   const joinedKeyRef = useRef("");
   const lastPhaseTurnRef = useRef("");
@@ -79,6 +80,7 @@ export default function useRoom(code) {
     setState(null);
     setAssignment(null);
     setError("");
+    setKickedMessage("");
     setStatus("connecting");
 
     const sub = room.subscribe((msg) => {
@@ -98,6 +100,14 @@ export default function useRoom(code) {
         setStatus("open");
       } else if (msg.type === "assignment") {
         setAssignment(msg.assignment ?? null);
+      } else if (msg.type === "kicked") {
+        alive = false;
+        roomRef.current = null;
+        setState(null);
+        setAssignment(null);
+        setKickedMessage(msg.message || "The host removed you from the room.");
+        setStatus("kicked");
+        room.close();
       } else if (msg.type === "error") {
         if (msg.code === "room_not_found") {
           alive = false;
@@ -177,5 +187,5 @@ export default function useRoom(code) {
 
   const clearError = useCallback(() => setError(""), []);
 
-  return { state, assignment, status, error, clearError, send };
+  return { state, assignment, status, error, kickedMessage, clearError, send };
 }

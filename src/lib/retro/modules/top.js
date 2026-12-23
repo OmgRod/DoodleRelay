@@ -50,7 +50,7 @@ export const TOP = `
       for (var m = 0; m < MODES.length; m++) {
         if (MODES[m][0] === state.mode) modeLabel = MODES[m][1];
       }
-      var settingsText = modeLabel + " \\u00b7 " + settings.drawSeconds + "s draw \\u00b7 closing " + (settings.closingStep ? "on" : "off");
+      var settingsText = modeLabel + (settings.untimed ? " \\u00b7 no timer" : " \\u00b7 " + settings.drawSeconds + "s draw") + " \\u00b7 closing " + (settings.closingStep ? "on" : "off");
 
       if (!joined) {
         statusText = "What should we call you?";

@@ -12,6 +12,10 @@ export default function Timer({ deadline, seconds }) {
     return () => clearInterval(id);
   }, [deadline]);
 
+  if (!deadline) {
+    return <span className="font-mono text-xs font-semibold text-ink/45">No timer</span>;
+  }
+
   const pct = seconds ? Math.max(0, Math.min(1, left / seconds)) : 0;
   const low = left <= 10;
 

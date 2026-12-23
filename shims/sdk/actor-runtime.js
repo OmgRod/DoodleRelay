@@ -70,7 +70,12 @@ export class ActorHost {
     const storage = new MapStorage();
     const actor = new this.ActorClass({
       id: instanceKey,
-      getConnections: () => Array.from(sockets.values()).map((s) => ({ id: s.id, send: (msg) => s._deliver(msg) })),
+      getConnections: () =>
+        Array.from(sockets.values()).map((s) => ({
+          id: s.id,
+          send: (msg) => s._deliver(msg),
+          close: () => s.close(),
+        })),
       broadcast: (msg) => {
         for (const socket of sockets.values()) {
           socket._deliver(msg);
