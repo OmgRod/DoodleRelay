@@ -237,6 +237,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
               id: target.id,
               full_name: target.full_name || "Player",
               bio: target.bio || "",
+              profileImage: target.profileImage || "",
               created_date: target.created_date,
               isProfilePublic: target.isProfilePublic ?? true,
               showDoodles: target.showDoodles ?? true,

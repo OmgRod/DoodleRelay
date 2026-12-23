@@ -1,0 +1,63 @@
+// Render loop, timers and boot for the retro client (ES5).
+
+export const MAIN = `
+  function computeUiKey() {
+    var you = state ? state.you : null;
+    var joined = !!(you && you.name);
+    var settings = settingsOf();
+    var reveal = state && state.reveal;
+    return [
+      state ? state.phase : "-",
+      state ? state.mode : "-",
+      state ? state.turn : "-",
+      assignment ? assignment.kind : "-",
+      stageDone() ? "1" : "0",
+      you ? "1" : "0",
+      joined ? "1" : "0",
+      you ? you.seat : "-",
+      you && you.isHost ? "h" : "-",
+      reveal ? reveal.index : "-",
+      state && state.phase === "lobby" ? String(settings.drawSeconds) + ":" + (settings.closingStep ? "1" : "0") : "-",
+      state && state.phase === "lobby" && joined ? seatsLobbySig() : "-"
+    ].join("|");
+  }
+
+  function draw() {
+    if (!state) {
+      uiKey = "";
+      renderTop();
+      renderBottom();
+      return;
+    }
+    var key = computeUiKey();
+    var rebuild = key !== uiKey;
+    uiKey = key;
+    renderTop();
+    if (rebuild) renderBottom();
+  }
+
+  window.__RELAY_DEVICE__ = detectDevice();
+
+  setInterval(function () {
+    var label = el("phaseLabel");
+    if (label && state) label.innerHTML = phaseHead() + " " + timeLeft();
+  }, 1000);
+
+  setInterval(function () {
+    send({ type: "sync" });
+    mqSend({ type: "sync" });
+  }, 3000);
+
+  setInterval(function () {
+    if (!state || !assignment || stageDone()) return;
+    var drawing =
+      (state.phase === "prompts" && assignment.kind === "draw") ||
+      (state.phase === "turn" && assignment.kind === "draw");
+    if (drawing && strokes.length) {
+      send({ type: "draft", strokes: strokes, ar: PAD_W / PAD_H });
+    }
+  }, 4000);
+
+  if (room) connect();
+  draw();
+`;

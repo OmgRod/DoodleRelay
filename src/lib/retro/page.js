@@ -3,8 +3,9 @@ import { SUGGESTIONS, SUBJECTS, ACTIONS, TWISTS } from "../relay/prompts.js";
 
 /**
  * The whole retro page in one response: no bundler, no framework, nothing an
- * old browser has to parse. Two fixed zones — the top screen shows the state,
- * the bottom screen holds the buttons.
+ * old browser has to parse. Two fixed zones sized to the 3DS screens at 320px
+ * wide: the top screen (5:3) is 192px tall and shows the state, the bottom
+ * touch screen (4:3) is 240px tall and holds the buttons.
  */
 export function renderRetroPage({ origin }) {
   const boot = JSON.stringify({
@@ -20,36 +21,35 @@ export function renderRetroPage({ origin }) {
 <meta name="viewport" content="width=320">
 <title>Doodle Relay</title>
 <style>
-html,body{margin:0;padding:0;width:320px;background:#FAFAFF;color:#2C2249;font-family:Arial,Helvetica,sans-serif;font-size:12px}
-#top{height:208px;overflow:hidden;background:#2C2249;color:#FAFAFF;padding:6px 8px}
-#bottom{height:216px;overflow:hidden;padding:6px 8px}
-.bar{font-size:10px;font-weight:bold;letter-spacing:1px;opacity:0.7;height:14px}
+html,body{margin:0;padding:0;width:320px;background:#FAFAFF;color:#2C2249;font-family:Arial,Helvetica,sans-serif;font-size:12px;-webkit-text-size-adjust:none}
+#top{position:relative;width:320px;height:192px;overflow:hidden;background:#2C2249;color:#FAFAFF;padding:6px 8px;box-sizing:border-box}
+#bottom{position:relative;width:320px;height:240px;overflow:hidden;background:#FAFAFF;padding:5px 8px;box-sizing:border-box}
+.bar{font-size:10px;font-weight:bold;letter-spacing:1px;line-height:14px;height:14px;opacity:0.7}
 #roomLabel{float:left}
 #phaseLabel{float:right}
-.status{font-size:15px;font-weight:bold;line-height:1.2;height:36px;overflow:hidden;margin-top:2px}
-.sub{font-size:10px;line-height:1.3;height:14px;overflow:hidden;opacity:0.75}
-#board{display:none;margin-top:2px;background:#FAFAFF}
-#list{display:none;height:104px;overflow:auto;margin-top:2px;background:#FAFAFF;color:#2C2249;padding:3px}
-.line{font-size:11px;line-height:1.35;padding:1px 0;border-bottom:1px solid #E7E4F2}
+.status{font-size:15px;font-weight:bold;line-height:1.15;height:34px;overflow:hidden;margin-top:2px}
+.sub{font-size:10px;line-height:14px;height:14px;overflow:hidden;opacity:0.75}
+#board{display:none;margin-top:4px;background:#FAFAFF;border:0}
+#list{display:none;height:106px;overflow:auto;margin-top:4px;background:#FAFAFF;color:#2C2249;padding:4px 6px;box-sizing:border-box}
+.line{font-size:11px;line-height:1.4;padding:2px 0;border-bottom:1px solid #E7E4F2}
 .line.last{font-weight:bold}
-.players{font-size:10px;opacity:0.75;height:14px;overflow:hidden;margin-top:2px}
+.players{font-size:10px;line-height:14px;height:14px;overflow:hidden;opacity:0.75;margin-top:2px}
 .pad{padding:0}
 .label{font-size:10px;font-weight:bold;letter-spacing:1px;opacity:0.55;margin-bottom:4px}
-.field{display:block;width:286px;font-size:14px;padding:6px;border:1px solid #2C2249;background:#FFFFFF;color:#2C2249;margin-bottom:6px}
-.btn{display:block;width:100%;padding:7px 0;border:0;background:#2C2249;color:#FAFAFF;font-family:inherit;font-size:13px;font-weight:bold;margin-bottom:5px}
-.btn.alt{background:#E7E4F2;color:#2C2249}
-.wait{font-size:12px;font-weight:bold;color:#2C2249;opacity:0.6;padding:10px 0}
-.pad-canvas{display:block;margin:0 auto 2px auto;background:#FFFFFF;border:1px solid #2C2249}
-.row{padding:0}
-.dot{float:left;width:30px;height:20px;border:2px solid #E7E4F2;margin-right:2px;padding:0}
-.dot.on{border-color:#2C2249}
-.mini{float:left;padding:4px 7px;border:0;background:#E7E4F2;color:#2C2249;font-family:inherit;font-size:11px;font-weight:bold;margin-right:3px;margin-bottom:3px}
-.mini.on,.mini.go{background:#FF488A;color:#FFFFFF}
-.mini.num{padding:4px 4px;margin-right:2px}
-.mini.off{background:#F4F2FA;color:#A9A3BC}
-.row{margin-bottom:2px}
-.btn.off{background:#C9C3DC}
 .label .tag{float:right;font-weight:normal;opacity:0.8}
+.field{display:block;width:100%;font-size:14px;padding:6px 7px;border:1px solid #2C2249;background:#FFFFFF;color:#2C2249;margin:0 0 6px 0;box-sizing:border-box}
+.btn{display:block;width:100%;padding:7px 0;border:0;background:#2C2249;color:#FAFAFF;font-family:inherit;font-size:13px;font-weight:bold;letter-spacing:0.3px;margin:0 0 5px 0;cursor:pointer}
+.btn.alt{background:#E7E4F2;color:#2C2249;border:1px solid #D6D0E8}
+.btn.off{background:#C9C3DC}
+.wait{font-size:12px;font-weight:bold;color:#2C2249;opacity:0.6;padding:10px 0}
+.pad-canvas{display:block;margin:0 auto 3px auto;background:#FFFFFF;border:1px solid #2C2249;touch-action:none}
+.row{padding:0;margin-bottom:3px}
+.dot{float:left;width:30px;height:18px;border:2px solid #E7E4F2;margin:0 2px 0 0;padding:0;cursor:pointer}
+.dot.on{border-color:#2C2249}
+.mini{float:left;padding:3px 7px;border:0;background:#E7E4F2;color:#2C2249;font-family:inherit;font-size:11px;font-weight:bold;margin:0 3px 3px 0;cursor:pointer}
+.mini.on,.mini.go{background:#FF488A;color:#FFFFFF}
+.mini.num{padding:3px 5px;margin-right:2px}
+.mini.off{background:#F4F2FA;color:#A9A3BC}
 .clear{clear:both;height:0;font-size:0}
 </style>
 </head>
