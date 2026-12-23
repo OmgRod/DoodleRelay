@@ -99,11 +99,19 @@ const isInAppBrowser = () => /LinkedIn|Twitter/i.test(navigator.userAgent);
 
 // The app's sign-in settings: auth_config holds mfa_policy and the enabled sign-in methods.
 export async function loadSignInOptions() {
+  let providers = {};
+  try {
+    const res = await fetch('/api/base44/auth/providers');
+    if (res.ok) providers = await res.json();
+  } catch { /* treat every provider as off */ }
   return {
     name: 'DoodleRelay',
     auth_config: {
       enable_email_code_login: false,
       enable_username_password: true,
+      enable_google_login: !!providers.google,
+      enable_github_login: !!providers.github,
+      enable_discord_login: !!providers.discord,
       mfa_policy: 'optional',
     },
   };

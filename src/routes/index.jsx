@@ -148,10 +148,6 @@ function Home() {
         </section>
       </main>
 
-      <footer className="mx-auto flex max-w-6xl flex-col gap-2 px-6 py-10 text-sm text-ink/40 sm:flex-row sm:items-center sm:justify-between">
-        <span>Doodle Relay — a drawing telephone party game.</span>
-        <span>Made for friends, families and classrooms.</span>
-      </footer>
     </div>
   );
 }

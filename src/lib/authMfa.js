@@ -3,23 +3,19 @@ import { getAppParams } from "@/lib/app-params";
 
 const appId = () => getAppParams().appId;
 
-function authPath(suffix) {
-  if (!/^[a-f0-9]{24}$/i.test(appId())) throw new Error("Invalid app ID");
-  return `/api/apps/${appId()}/auth/${suffix}`;
-}
-
 async function post(suffix, body, token) {
-  const response = await fetch(authPath(suffix), {
+  const response = await fetch(`/api/base44/auth/${suffix}`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),
   });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error?.message || result.detail || "Unable to sign in");
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error?.message || result.detail || result.error || "Unable to sign in");
   return result;
 }
 
+// Password sign-in against the local auth API. Returns an access_token, or an MFA challenge.
 export async function loginWithMfa(email, password) {
   const result = await post("login", { email, password });
   if (result.access_token) base44.auth.setToken(result.access_token);
@@ -37,14 +33,10 @@ export async function continueMfa(result, returnTo) {
   window.location.assign(url.href);
 }
 
-// provider: "google" | "microsoft" | "facebook" | "apple"
+// provider: "google" | "github" | "discord"
 export async function loginWithSocial(provider, returnTo) {
-  const response = await fetch(`/api/apps/public/login-info/by-id/${appId()}`);
-  if (!response.ok) throw new Error("Unable to load sign-in options");
-  const info = await response.json();
-  if (info.auth_config?.mfa_policy !== "required") return base44.auth.loginWithProvider(provider, returnTo);
-  const url = new URL("/auth/mfa", window.location.origin);
-  url.search = new URLSearchParams({ app_id: appId(), oauth_start: provider, from_url: returnTo });
+  const url = new URL("/api/base44/auth/oauth-" + encodeURIComponent(provider), window.location.origin);
+  url.searchParams.set("returnTo", returnTo || "/");
   window.location.assign(url.href);
 }
 

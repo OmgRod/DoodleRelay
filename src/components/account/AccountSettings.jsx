@@ -4,6 +4,7 @@ import { ExternalLink, KeyRound, Link2, Lock, Moon, Shield, Sun, Unlink, Image, 
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import UserAvatar from "@/components/account/UserAvatar";
+import TwoFactorSettings from "@/components/account/TwoFactorSettings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -367,6 +368,8 @@ export default function AccountSettings() {
           })}
         </div>
       </div>
+
+      <TwoFactorSettings />
 
       <form onSubmit={changePassword} className="border-t border-border pt-5 space-y-3">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">

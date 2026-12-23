@@ -2,15 +2,16 @@ import { Loader2, Lock, LogIn, Mail } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { AuthLayout } from "@/components/auth/AuthLayout";
-import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
+import { AuthError, AuthLink, OAuthButtons, OrDivider, SubmitButton, hasOAuthProviders } from "@/components/auth/parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MfaFlow } from "@/components/auth/MfaFlow";
-import { CodeField, MfaScreen, useAppInfo, useCooldown } from "@/components/auth/MfaParts";
+import { CodeField, useAppInfo, useCooldown } from "@/components/auth/MfaParts";
 import { getAppParams } from "@/lib/app-params";
 import { loginWithMfa } from "@/lib/authMfa";
 import { safeReturnTo } from "@/lib/authReturnTo";
+import TopNav from "@/components/TopNav";
+import TwoFactorChallenge from "@/components/auth/TwoFactorChallenge";
 
 // The server holds each new code to an address for a minute, doubling per send, up to the code's 10 minutes.
 const FIRST_RESEND_SECONDS = 60;
@@ -67,6 +68,16 @@ export function LoginPage() {
     }
     if (oauthError) {
       setError(oauthError);
+    }
+    const challengeToken = params.get("mfa_challenge");
+    if (challengeToken) {
+      fetch(`/api/base44/auth/mfa-challenge?token=${encodeURIComponent(challengeToken)}`)
+        .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
+        .then(({ ok, data }) => {
+          if (ok && data.challenge_token) setMfaChallenge(data);
+          else setError(data.error || "Sign in expired. Try again.");
+        })
+        .catch(() => setError("Sign in expired. Try again."));
     }
   }, [returnTo]);
   const [mfaChallenge, setMfaChallenge] = useState(null);
@@ -171,18 +182,32 @@ export function LoginPage() {
   // Until the settings arrive, no form: the wrong one would flash first.
   if (!appInfo) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" aria-label="Loading" />
+      <div className="flex min-h-screen flex-col bg-background">
+        <TopNav />
+        <div className="flex flex-1 items-center justify-center">
+          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" aria-label="Loading" />
+        </div>
       </div>
     );
   }
 
-  // The second sign-in step (authenticator app or text message) replaces the whole page.
-  if (mfaChallenge) return <MfaScreen><MfaFlow challenge={mfaChallenge} returnTo={returnTo} /></MfaScreen>;
+  // Two-factor step for accounts that have it on: authenticator app, passkey or email code.
+  if (mfaChallenge) {
+    return (
+      <div className="flex min-h-screen flex-col bg-background text-foreground">
+        <TopNav />
+        <div className="flex flex-1 items-center justify-center px-4 py-8">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-sm">
+            <TwoFactorChallenge challenge={mfaChallenge} returnTo={returnTo} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (step === "access_requested") {
     return (
-      <AuthLayout icon={Mail} title="Access requested" subtitle={<>We'll email <bdi className="break-words">{email}</bdi> when the app owner approves it.</>}>
+      <AuthLayout nav={<TopNav />} icon={Mail} title="Access requested" subtitle={<>We'll email <bdi className="break-words">{email}</bdi> when the app owner approves it.</>}>
         <button type="button" onClick={backToLogin} className="block w-full text-center text-sm font-medium text-primary hover:underline">
           Back to sign in
         </button>
@@ -192,7 +217,7 @@ export function LoginPage() {
 
   if (step === "code") {
     return (
-      <AuthLayout icon={Mail} title="Check your email" subtitle={<>Enter the 6-digit code we sent to <bdi className="break-words">{email}</bdi>.</>}>
+      <AuthLayout nav={<TopNav />} icon={Mail} title="Check your email" subtitle={<>Enter the 6-digit code we sent to <bdi className="break-words">{email}</bdi>.</>}>
         <AuthError>{error}</AuthError>
         <div className="space-y-4 session-record-block">
           <CodeField id="login-code" value={code} onChange={setCode} onComplete={verifyCode} />
@@ -228,10 +253,10 @@ export function LoginPage() {
 
   if (emailCodeEnabled && !usePassword) {
     return (
-      <AuthLayout icon={LogIn} title="Welcome" subtitle="Sign in or create your account">
-        {authConfig?.enable_google_login && (
+      <AuthLayout nav={<TopNav />} icon={LogIn} title="Welcome" subtitle="Sign in or create your account">
+        {hasOAuthProviders(authConfig) && (
           <>
-            <GoogleButton returnTo={returnTo} onError={setError} />
+            <OAuthButtons config={authConfig} returnTo={returnTo} onError={setError} />
             <OrDivider />
           </>
         )}
@@ -269,9 +294,13 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout icon={LogIn} title="Welcome back" subtitle="Log in to your account">
-      <GoogleButton returnTo={returnTo} onError={setError} />
-      <OrDivider />
+    <AuthLayout nav={<TopNav />} icon={LogIn} title="Welcome back" subtitle="Log in to your account">
+      {hasOAuthProviders(authConfig) && (
+        <>
+          <OAuthButtons config={authConfig} returnTo={returnTo} onError={setError} />
+          <OrDivider />
+        </>
+      )}
       <AuthError>{error}</AuthError>
       <form onSubmit={submit} className="space-y-4">
         <div className="space-y-2">

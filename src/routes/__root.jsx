@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
+import { HeadContent, Outlet, Scripts, createRootRoute, useRouterState } from "@tanstack/react-router";
+import Footer from "@/components/Footer";
 import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
@@ -51,10 +52,14 @@ function Presence() {
 }
 
 function RootComponent() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // The live game room has its own full-screen layout: no footer there.
+  const showFooter = !pathname.startsWith("/room/");
   return (
     <AuthProvider>
       <Presence />
       <Outlet />
+      {showFooter && <Footer />}
       <Toaster />
     </AuthProvider>
   );

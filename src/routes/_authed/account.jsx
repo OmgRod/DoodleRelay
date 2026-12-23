@@ -293,15 +293,6 @@ function AccountPage() {
           </div>
         )}
 
-        <footer className="mt-10 flex items-center justify-center gap-4 text-xs text-ink/45">
-          <Link to="/terms" className="hover:text-ink hover:underline">
-            Terms of Service
-          </Link>
-          <span>·</span>
-          <Link to="/privacy" className="hover:text-ink hover:underline">
-            Privacy Policy
-          </Link>
-        </footer>
       </div>
     </div>
   );

@@ -21,6 +21,7 @@ model User {
   isProfilePublic Boolean @default(true)
   showDoodles   Boolean  @default(true)
   showStats     Boolean  @default(true)
+  emailMfaEnabled Boolean @default(false)
   lastSeen      DateTime?
   role          String   @default("user")
   permissions   Json     @default("[]")
@@ -159,6 +160,7 @@ model PasskeyCredential {
   publicKey     String
   counter       Int      @default(0)
   transports    String   // JSON array of transports
+  name          String?
   created_at    DateTime @default(now())
 
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)

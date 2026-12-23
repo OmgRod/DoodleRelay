@@ -2,6 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GoogleIcon } from "./GoogleIcon";
+import { GitHubIcon } from "./GitHubIcon";
+import { DiscordIcon } from "./DiscordIcon";
 import { signInWithProvider } from "@/lib/authMfaFlow";
 import { returnToSearch } from "@/lib/authReturnTo";
 
@@ -31,36 +33,40 @@ export function SubmitButton({ busy, busyLabel, children, ...props }) {
   );
 }
 
-export function GoogleButton({ returnTo, onError }) {
+const OAUTH_PROVIDERS = [
+  { id: "google", label: "Google", flag: "enable_google_login", Icon: GoogleIcon },
+  { id: "github", label: "GitHub", flag: "enable_github_login", Icon: GitHubIcon },
+  { id: "discord", label: "Discord", flag: "enable_discord_login", Icon: DiscordIcon },
+];
+
+// Only providers whose client id and secret are set in .env are offered.
+export function oauthProviders(config) {
+  return OAUTH_PROVIDERS.filter((provider) => config?.[provider.flag]);
+}
+
+export function hasOAuthProviders(config) {
+  return oauthProviders(config).length > 0;
+}
+
+export function OAuthButtons({ config, returnTo, onError }) {
+  const providers = oauthProviders(config);
+  if (!providers.length) return null;
   return (
     <div className="mb-6 space-y-2.5">
-      <Button
-        type="button"
-        variant="outline"
-        className="h-12 w-full text-sm font-medium"
-        onClick={() => signInWithProvider("google", returnTo).catch((err) => onError(err.message || "Unable to sign in with Google"))}
-      >
-        <GoogleIcon className="mr-2 h-5 w-5" />
-        Continue with Google
-      </Button>
-      <div className="grid grid-cols-2 gap-2.5">
+      {providers.map(({ id, label, Icon }) => (
         <Button
+          key={id}
           type="button"
           variant="outline"
-          className="h-11 w-full text-sm font-medium"
-          onClick={() => signInWithProvider("github", returnTo).catch((err) => onError(err.message || "Unable to sign in with GitHub"))}
+          className="h-12 w-full text-sm font-medium"
+          onClick={() =>
+            signInWithProvider(id, returnTo).catch((err) => onError?.(err.message || `Unable to sign in with ${label}`))
+          }
         >
-          GitHub
+          <Icon className="mr-2 h-5 w-5" />
+          Continue with {label}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11 w-full text-sm font-medium"
-          onClick={() => signInWithProvider("discord", returnTo).catch((err) => onError(err.message || "Unable to sign in with Discord"))}
-        >
-          Discord
-        </Button>
-      </div>
+      ))}
     </div>
   );
 }

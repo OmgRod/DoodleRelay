@@ -6,7 +6,7 @@ import { AuthLayout } from "@/components/auth/AuthLayout";
 import { MfaFlow } from "@/components/auth/MfaFlow";
 import { MfaScreen, useAppInfo } from "@/components/auth/MfaParts";
 import { BreachedPasswordNote, PasswordRequirements } from "@/components/auth/PasswordPolicy";
-import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
+import { AuthError, AuthLink, OAuthButtons, OrDivider, SubmitButton, hasOAuthProviders } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { getAppParams } from "@/lib/app-params";
 import { passwordErrorMessage, passwordRules, UNMET_POLICY_MESSAGE } from "@/lib/passwordPolicy";
 import { safeReturnTo } from "@/lib/authReturnTo";
+import TopNav from "@/components/TopNav";
 
 // On a private app a new address becomes an access request: the proven code confirms it for the owner.
 async function submitAccessRequest(confirmationToken) {
@@ -51,7 +52,9 @@ export function RegisterPage() {
   // Kept once the code is spent, so a failed submit retries only the submit.
   const [confirmationToken, setConfirmationToken] = useState(null);
   const [breached, setBreached] = useState(false);
-  const rules = passwordRules(useAppInfo()?.password_policy, password);
+  const appInfo = useAppInfo();
+  const authConfig = appInfo?.auth_config;
+  const rules = passwordRules(appInfo?.password_policy, password);
 
   async function register(e) {
     e.preventDefault();
@@ -129,11 +132,20 @@ export function RegisterPage() {
   }
 
   // The account is verified; the second sign-in step replaces the whole page and finishes signing in.
-  if (mfaChallenge) return <MfaScreen><MfaFlow challenge={mfaChallenge} returnTo={returnTo} /></MfaScreen>;
+  if (mfaChallenge) {
+    return (
+      <div className="flex min-h-screen flex-col bg-background">
+        <TopNav />
+        <div className="flex flex-1 items-center justify-center">
+          <MfaScreen><MfaFlow challenge={mfaChallenge} returnTo={returnTo} /></MfaScreen>
+        </div>
+      </div>
+    );
+  }
 
   if (step === "access_requested") {
     return (
-      <AuthLayout icon={UserPlus} title="Access requested" subtitle={`We'll email ${email} when the app owner approves it.`}>
+      <AuthLayout nav={<TopNav />} icon={UserPlus} title="Access requested" subtitle={`We'll email ${email} when the app owner approves it.`}>
         <AuthLink to="/login" returnTo={returnTo} className="block text-center text-sm font-medium text-primary hover:underline">
           Back to sign in
         </AuthLink>
@@ -143,7 +155,7 @@ export function RegisterPage() {
 
   if (step === "already_verified") {
     return (
-      <AuthLayout icon={UserPlus} title="Create your account" subtitle="Sign up to get started">
+      <AuthLayout nav={<TopNav />} icon={UserPlus} title="Create your account" subtitle="Sign up to get started">
         <p className="mb-4 text-sm text-muted-foreground">
           <span className="font-medium text-foreground">{email}</span> is already verified. Sign in to continue.
         </p>
@@ -156,7 +168,7 @@ export function RegisterPage() {
 
   if (step === "verified_with_note") {
     return (
-      <AuthLayout icon={UserPlus} title="Email verified" subtitle="Your account is ready">
+      <AuthLayout nav={<TopNav />} icon={UserPlus} title="Email verified" subtitle="Your account is ready">
         <BreachedPasswordNote />
         <Button className="h-12 w-full font-medium" onClick={() => { window.location.href = returnTo; }}>
           Continue
@@ -167,7 +179,7 @@ export function RegisterPage() {
 
   if (step === "otp") {
     return (
-      <AuthLayout icon={UserPlus} title="Create your account" subtitle="Sign up to get started">
+      <AuthLayout nav={<TopNav />} icon={UserPlus} title="Create your account" subtitle="Sign up to get started">
         <form onSubmit={verify}>
           <p className="mb-4 text-sm text-muted-foreground">
             We sent a 6-digit code to <span className="font-medium text-foreground">{email}</span>.
@@ -199,9 +211,13 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthLayout icon={UserPlus} title="Create your account" subtitle="Sign up to get started">
-      <GoogleButton returnTo={returnTo} onError={setError} />
-      <OrDivider />
+    <AuthLayout nav={<TopNav />} icon={UserPlus} title="Create your account" subtitle="Sign up to get started">
+      {hasOAuthProviders(authConfig) && (
+        <>
+          <OAuthButtons config={authConfig} returnTo={returnTo} onError={setError} />
+          <OrDivider />
+        </>
+      )}
       <AuthError>{error}</AuthError>
       <form onSubmit={register} className="space-y-4">
         <div className="space-y-2">

@@ -5,8 +5,29 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { hasProfanity } from "@/lib/profanity";
+import QRCode from "qrcode";
+import {
+  generateRegistrationOptions,
+  verifyRegistrationResponse,
+  generateAuthenticationOptions,
+  verifyAuthenticationResponse,
+} from "@simplewebauthn/server";
+import {
+  JWT_SECRET,
+  signToken,
+  verifyToken,
+  generateTotpSecret,
+  verifyTotp,
+  formatTotpSecret,
+  totpUri,
+  encryptSecret,
+  decryptSecret,
+  emailTwoFactorConfigured,
+  sixDigitCode,
+  hashCode,
+  sendTwoFactorEmail,
+} from "@/lib/mfa.server";
 
-const JWT_SECRET = process.env.JWT_SECRET || "doodlerelay-local-secret-change-in-production";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 // Helper: extract bearer token from request
@@ -77,6 +98,58 @@ function getPublicOrigin(request) {
   return `${proto}://${host}`;
 }
 
+// A provider is offered only when both its client id and secret are filled in.
+function oauthConfigured(provider) {
+  const key = provider.toUpperCase();
+  return Boolean(
+    (process.env[`${key}_CLIENT_ID`] || "").trim() && (process.env[`${key}_CLIENT_SECRET`] || "").trim(),
+  );
+}
+
+function rpFromRequest(request) {
+  const origin = getPublicOrigin(request);
+  let rpID = "localhost";
+  try { rpID = new URL(origin).hostname; } catch { /* keep localhost */ }
+  return { origin, rpID };
+}
+
+function parseTransports(raw) {
+  try {
+    const list = JSON.parse(raw || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+// The second factors this account has turned on.
+async function mfaMethodsFor(db, user) {
+  if (!user) return [];
+  const [totp, passkeys] = await Promise.all([
+    db.TotpCredential.findFirst({ where: { userId: user.id, verified: true } }),
+    db.PasskeyCredential.count({ where: { userId: user.id } }),
+  ]);
+  const methods = [];
+  if (totp) methods.push("totp");
+  if (passkeys > 0) methods.push("passkey");
+  if (user.emailMfaEnabled && emailTwoFactorConfigured()) methods.push("email");
+  return methods;
+}
+
+// Password (or code) sign-in: a session when no second factor is on, otherwise a challenge.
+async function createLoginResult(db, user, request) {
+  const methods = await mfaMethodsFor(db, user);
+  if (methods.length) {
+    return {
+      mfa_required: true,
+      mfa_methods: methods,
+      challenge_token: signToken({ purpose: "mfa", userId: user.id, methods }, "5m"),
+    };
+  }
+  const token = await createSession(user, request);
+  return { access_token: token, user: { id: user.id, email: user.email } };
+}
+
 export const Route = createFileRoute("/api/base44/auth/$path")({
   server: {
     handlers: {
@@ -110,7 +183,52 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
               linkedProviders: oauthAccounts.map((a) => a.provider),
               role: user.role,
               permissions,
+              twoFactor: {
+                totp: !!(await db.TotpCredential.findFirst({ where: { userId: user.id, verified: true } })),
+                passkeys: await db.PasskeyCredential.count({ where: { userId: user.id } }),
+                email: !!user.emailMfaEnabled && emailTwoFactorConfigured(),
+              },
+              emailTwoFactorAvailable: emailTwoFactorConfigured(),
             },
+          });
+        }
+
+        if (path === "providers") {
+          return json({
+            google: oauthConfigured("google"),
+            github: oauthConfigured("github"),
+            discord: oauthConfigured("discord"),
+          });
+        }
+
+        if (path === "mfa-challenge") {
+          const url = new URL(request.url);
+          const token = url.searchParams.get("token") || "";
+          const payload = verifyToken(token);
+          if (!payload || payload.purpose !== "mfa") return errorResponse("Sign in expired. Try again.", 401);
+          return json({
+            mfa_required: true,
+            mfa_methods: Array.isArray(payload.methods) ? payload.methods : [],
+            challenge_token: token,
+          });
+        }
+
+        if (path === "mfa-status") {
+          if (!user) return errorResponse("Unauthorized", 401);
+          const db = await getPrisma();
+          const [totp, passkeys] = await Promise.all([
+            db.TotpCredential.findFirst({ where: { userId: user.id, verified: true } }),
+            db.PasskeyCredential.findMany({ where: { userId: user.id }, orderBy: { created_at: "desc" } }),
+          ]);
+          return json({
+            totpEnabled: !!totp,
+            emailEnabled: !!user.emailMfaEnabled && emailTwoFactorConfigured(),
+            emailConfigured: emailTwoFactorConfigured(),
+            passkeys: passkeys.map((p) => ({
+              id: p.id,
+              name: p.name || "Passkey",
+              created_at: p.created_at,
+            })),
           });
         }
 
@@ -322,7 +440,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
 
           if (provider === "google") {
             const clientId = process.env.GOOGLE_CLIENT_ID;
-            if (!clientId) return errorResponse("Google OAuth not configured", 500);
+            if (!clientId || !oauthConfigured("google")) return errorResponse("Google OAuth not configured", 400);
             const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
             authUrl.searchParams.set("client_id", clientId);
             authUrl.searchParams.set("redirect_uri", callbackUrl);
@@ -334,7 +452,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
 
           if (provider === "github") {
             const clientId = process.env.GITHUB_CLIENT_ID;
-            if (!clientId) return errorResponse("GitHub OAuth not configured", 500);
+            if (!clientId || !oauthConfigured("github")) return errorResponse("GitHub OAuth not configured", 400);
             const authUrl = new URL("https://github.com/login/oauth/authorize");
             authUrl.searchParams.set("client_id", clientId);
             authUrl.searchParams.set("redirect_uri", callbackUrl);
@@ -345,7 +463,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
 
           if (provider === "discord") {
             const clientId = process.env.DISCORD_CLIENT_ID;
-            if (!clientId) return errorResponse("Discord OAuth not configured", 500);
+            if (!clientId || !oauthConfigured("discord")) return errorResponse("Discord OAuth not configured", 400);
             const authUrl = new URL("https://discord.com/api/oauth2/authorize");
             authUrl.searchParams.set("client_id", clientId);
             authUrl.searchParams.set("redirect_uri", callbackUrl);
@@ -499,9 +617,10 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
               });
             }
 
-            const sessionToken = await createSession(dbUser, request);
+            const loginResult = await createLoginResult(db, dbUser, request);
             const dest = new URL("/login", url.origin);
-            dest.searchParams.set("oauth_token", sessionToken);
+            if (loginResult.access_token) dest.searchParams.set("oauth_token", loginResult.access_token);
+            else dest.searchParams.set("mfa_challenge", loginResult.challenge_token);
             dest.searchParams.set("returnTo", returnTo);
             return Response.redirect(dest.toString(), 302);
           } catch (err) {
@@ -557,8 +676,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           const valid = await bcrypt.compare(password, user.passwordHash || "");
           if (!valid) return errorResponse("Invalid email or password", 401);
 
-          const token = await createSession(user, request);
-          return json({ access_token: token, user: { id: user.id, email: user.email } });
+          return json(await createLoginResult(db, user, request));
         }
 
         // ── Logout ──
@@ -601,8 +719,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
             });
           }
 
-          const token = await createSession(user, request);
-          return json({ access_token: token, user: { id: user.id, email: user.email } });
+          return json(await createLoginResult(db, user, request));
         }
 
         // ── Resend OTP ──
@@ -818,6 +935,254 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           const { ctx, action } = body;
           if (!ctx) return errorResponse("Missing ctx", 400);
           return json({ redirect_url: "/" });
+        }
+
+        // ── Two-factor authentication: authenticator app (TOTP) ──
+        if (path === "mfa/totp/setup") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const secret = generateTotpSecret();
+          await db.TotpCredential.deleteMany({ where: { userId: user.id, verified: false } });
+          await db.TotpCredential.create({ data: { userId: user.id, secret: encryptSecret(secret), verified: false } });
+          const uri = totpUri({ secret, email: user.email });
+          const qr = await QRCode.toDataURL(uri, { width: 220, margin: 1 }).catch(() => null);
+          return json({
+            secret,
+            secret_formatted: formatTotpSecret(secret),
+            otpauth_url: uri,
+            qr_code: qr,
+          });
+        }
+
+        if (path === "mfa/totp/enable") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const pending = await db.TotpCredential.findFirst({ where: { userId: user.id, verified: false } });
+          if (!pending) return errorResponse("Start the authenticator setup again", 400);
+          const secret = decryptSecret(pending.secret);
+          if (!secret || !verifyTotp(secret, body.code)) return errorResponse("That code did not work. Check your app and try again.", 400);
+          await db.TotpCredential.deleteMany({ where: { userId: user.id } });
+          await db.TotpCredential.create({ data: { userId: user.id, secret: pending.secret, verified: true } });
+          return json({ ok: true });
+        }
+
+        if (path === "mfa/totp/disable") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const current = await db.TotpCredential.findFirst({ where: { userId: user.id, verified: true } });
+          if (!current) return errorResponse("Authenticator app is not enabled", 400);
+          const secret = decryptSecret(current.secret);
+          if (!secret || !verifyTotp(secret, body.code)) return errorResponse("That code did not work. Check your app and try again.", 400);
+          await db.TotpCredential.deleteMany({ where: { userId: user.id } });
+          return json({ ok: true });
+        }
+
+        // ── Two-factor authentication: email codes ──
+        if (path === "mfa/email/start") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          if (!emailTwoFactorConfigured()) return errorResponse("Email verification codes are not configured on this server.", 400);
+          const action = body.action === "disable" ? "disable" : "enable";
+          if (action === "disable" && !user.emailMfaEnabled) return errorResponse("Email codes are not enabled", 400);
+          const code = sixDigitCode();
+          try {
+            await sendTwoFactorEmail(user.email, code);
+          } catch (err) {
+            return errorResponse(err.message || "Could not send the email code", 502);
+          }
+          return json({
+            ok: true,
+            token: signToken({ purpose: "mfa-email-settings", userId: user.id, action, codeHash: hashCode(code) }, "10m"),
+          });
+        }
+
+        if (path === "mfa/email/finish") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const action = body.action === "disable" ? "disable" : "enable";
+          const payload = verifyToken(body.token);
+          if (
+            !payload ||
+            payload.purpose !== "mfa-email-settings" ||
+            payload.userId !== user.id ||
+            payload.action !== action ||
+            payload.codeHash !== hashCode(body.code)
+          ) {
+            return errorResponse("That code did not work or has expired.", 400);
+          }
+          await db.User.update({ where: { id: user.id }, data: { emailMfaEnabled: action === "enable" } });
+          return json({ ok: true, emailEnabled: action === "enable" });
+        }
+
+        // ── Two-factor authentication: passkeys ──
+        if (path === "passkeys/register-options") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const { rpID } = rpFromRequest(request);
+          const existing = await db.PasskeyCredential.findMany({ where: { userId: user.id } });
+          const options = await generateRegistrationOptions({
+            rpName: "Doodle Relay",
+            rpID,
+            userName: user.email,
+            userDisplayName: user.full_name || user.email,
+            userID: Buffer.from(user.id, "utf8"),
+            attestationType: "none",
+            excludeCredentials: existing.map((p) => ({
+              id: p.credentialID,
+              transports: parseTransports(p.transports),
+            })),
+            authenticatorSelection: { residentKey: "preferred", userVerification: "preferred" },
+          });
+          return json({
+            options,
+            token: signToken({ purpose: "passkey-register", userId: user.id, challenge: options.challenge }, "5m"),
+          });
+        }
+
+        if (path === "passkeys/register-verify") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const payload = verifyToken(body.token);
+          if (!payload || payload.purpose !== "passkey-register" || payload.userId !== user.id) {
+            return errorResponse("Passkey setup expired. Try again.", 400);
+          }
+          const { origin, rpID } = rpFromRequest(request);
+          try {
+            const verification = await verifyRegistrationResponse({
+              response: body.response,
+              expectedChallenge: payload.challenge,
+              expectedOrigin: origin,
+              expectedRPID: rpID,
+              requireUserVerification: false,
+            });
+            if (!verification.verified || !verification.registrationInfo) {
+              return errorResponse("Could not verify the passkey", 400);
+            }
+            const cred = verification.registrationInfo.credential;
+            const transports = (body.response && body.response.response && body.response.response.transports) || cred.transports || [];
+            await db.PasskeyCredential.create({
+              data: {
+                userId: user.id,
+                credentialID: cred.id,
+                publicKey: Buffer.from(cred.publicKey).toString("base64url"),
+                counter: cred.counter || 0,
+                transports: JSON.stringify(transports),
+                name: String(body.name || "Passkey").slice(0, 40),
+              },
+            });
+            return json({ ok: true });
+          } catch (err) {
+            return errorResponse(err.message || "Could not verify the passkey", 400);
+          }
+        }
+
+        if (path === "passkeys/remove") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const id = String(body.id || "");
+          if (!id) return errorResponse("Missing passkey id", 400);
+          await db.PasskeyCredential.deleteMany({ where: { id, userId: user.id } });
+          return json({ ok: true });
+        }
+
+        if (path === "passkeys/login-options") {
+          const payload = verifyToken(body.challenge_token);
+          if (!payload || payload.purpose !== "mfa") return errorResponse("Sign in expired. Try again.", 401);
+          const user = await db.User.findUnique({ where: { id: payload.userId } });
+          if (!user) return errorResponse("Sign in expired. Try again.", 401);
+          const passkeys = await db.PasskeyCredential.findMany({ where: { userId: user.id } });
+          if (!passkeys.length) return errorResponse("No passkey is set up for this account.", 400);
+          const { rpID } = rpFromRequest(request);
+          const options = await generateAuthenticationOptions({
+            rpID,
+            allowCredentials: passkeys.map((p) => ({ id: p.credentialID, transports: parseTransports(p.transports) })),
+            userVerification: "preferred",
+          });
+          return json({
+            options,
+            token: signToken({ purpose: "passkey-login", userId: user.id, challenge: options.challenge }, "5m"),
+          });
+        }
+
+        if (path === "passkeys/login-verify") {
+          const payload = verifyToken(body.token);
+          if (!payload || payload.purpose !== "passkey-login") return errorResponse("Passkey sign-in expired. Try again.", 401);
+          const user = await db.User.findUnique({ where: { id: payload.userId } });
+          if (!user) return errorResponse("Passkey sign-in expired. Try again.", 401);
+          const credId = String((body.response && body.response.id) || "");
+          const row = await db.PasskeyCredential.findFirst({ where: { userId: user.id, credentialID: credId } });
+          if (!row) return errorResponse("That passkey is not set up for this account.", 400);
+          const { origin, rpID } = rpFromRequest(request);
+          try {
+            const verification = await verifyAuthenticationResponse({
+              response: body.response,
+              expectedChallenge: payload.challenge,
+              expectedOrigin: origin,
+              expectedRPID: rpID,
+              requireUserVerification: false,
+              credential: {
+                id: row.credentialID,
+                publicKey: new Uint8Array(Buffer.from(row.publicKey, "base64url")),
+                counter: row.counter,
+                transports: parseTransports(row.transports),
+              },
+            });
+            if (!verification.verified) return errorResponse("Could not verify the passkey", 400);
+            await db.PasskeyCredential.update({
+              where: { id: row.id },
+              data: { counter: verification.authenticationInfo.newCounter },
+            });
+            const token = await createSession(user, request);
+            return json({ access_token: token, user: { id: user.id, email: user.email } });
+          } catch (err) {
+            return errorResponse(err.message || "Could not verify the passkey", 400);
+          }
+        }
+
+        // ── Two-factor challenge during sign-in ──
+        if (path === "mfa/email/send") {
+          const payload = verifyToken(body.challenge_token);
+          if (!payload || payload.purpose !== "mfa") return errorResponse("Sign in expired. Try again.", 401);
+          const user = await db.User.findUnique({ where: { id: payload.userId } });
+          if (!user) return errorResponse("Sign in expired. Try again.", 401);
+          if (!user.emailMfaEnabled || !emailTwoFactorConfigured()) return errorResponse("Email codes are not enabled", 400);
+          const code = sixDigitCode();
+          try {
+            await sendTwoFactorEmail(user.email, code);
+          } catch (err) {
+            return errorResponse(err.message || "Could not send the email code", 502);
+          }
+          return json({
+            ok: true,
+            token: signToken({ purpose: "mfa-login-email", userId: user.id, challenge: payload.challenge, codeHash: hashCode(code) }, "10m"),
+          });
+        }
+
+        if (path === "mfa/verify") {
+          const payload = verifyToken(body.challenge_token);
+          if (!payload || payload.purpose !== "mfa") return errorResponse("Sign in expired. Try again.", 401);
+          const user = await db.User.findUnique({ where: { id: payload.userId } });
+          if (!user) return errorResponse("Sign in expired. Try again.", 401);
+          const method = String(body.method || "").toLowerCase();
+          let ok = false;
+          if (method === "totp") {
+            const cred = await db.TotpCredential.findFirst({ where: { userId: user.id, verified: true } });
+            const secret = cred ? decryptSecret(cred.secret) : null;
+            ok = !!secret && verifyTotp(secret, body.code);
+          } else if (method === "email") {
+            const codePayload = verifyToken(body.code_token);
+            ok =
+              !!user.emailMfaEnabled &&
+              emailTwoFactorConfigured() &&
+              !!codePayload &&
+              codePayload.purpose === "mfa-login-email" &&
+              codePayload.userId === user.id &&
+              codePayload.challenge === payload.challenge &&
+              codePayload.codeHash === hashCode(body.code);
+          }
+          if (!ok) return errorResponse("That code did not work. Check it and try again.", 400);
+          const token = await createSession(user, request);
+          return json({ access_token: token, user: { id: user.id, email: user.email } });
         }
 
         return errorResponse("Not found", 404);

@@ -9,7 +9,7 @@ export default function TopNav() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [invites, setInvites] = useState([]);
   const notifRef = useRef(null);
-  const { user } = useAuth();
+  const { user, isLoadingAuth } = useAuth();
 
   const fetchInvites = async () => {
     if (!user) return;
@@ -150,14 +150,24 @@ export default function TopNav() {
             </div>
           )}
 
-          <Link
-            to="/account"
-            onClick={() => { setOpen(false); setNotifOpen(false); }}
-            className={`grid place-items-center rounded-full shrink-0 transition ${user?.profileImage ? "border border-ink/15 bg-white" : "bg-grape text-white"}`}
-            aria-label="Your account"
-          >
-            <UserAvatar profileImage={user?.profileImage} name={user?.full_name || user?.email} size={7} className="h-9 w-9" />
-          </Link>
+          {user ? (
+            <Link
+              to="/account"
+              onClick={() => { setOpen(false); setNotifOpen(false); }}
+              className={`grid place-items-center rounded-full shrink-0 transition ${user?.profileImage ? "border border-ink/15 bg-white" : "bg-grape text-white"}`}
+              aria-label="Your account"
+            >
+              <UserAvatar profileImage={user?.profileImage} name={user?.full_name || user?.email} size={7} className="h-9 w-9" />
+            </Link>
+          ) : !isLoadingAuth ? (
+            <Link
+              to="/login"
+              onClick={() => { setOpen(false); setNotifOpen(false); }}
+              className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-paper transition hover:bg-ink/90"
+            >
+              Sign in
+            </Link>
+          ) : null}
         </nav>
 
         <div className="flex items-center gap-2 sm:hidden">
@@ -235,15 +245,26 @@ export default function TopNav() {
             >
               Explore Doodles
             </Link>
-            <div onClick={() => setOpen(false)}>
-              <Link
-                to="/account"
-                className={`inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:border-ink/35 hover:text-ink`}
-              >
-                <UserAvatar profileImage={user?.profileImage} name={user?.full_name || user?.email} size={5} className="h-5 w-5" />
-                Your account
-              </Link>
-            </div>
+            {user ? (
+              <div onClick={() => setOpen(false)}>
+                <Link
+                  to="/account"
+                  className={`inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:border-ink/35 hover:text-ink`}
+                >
+                  <UserAvatar profileImage={user?.profileImage} name={user?.full_name || user?.email} size={5} className="h-5 w-5" />
+                  Your account
+                </Link>
+              </div>
+            ) : !isLoadingAuth ? (
+              <div onClick={() => setOpen(false)}>
+                <Link
+                  to="/login"
+                  className="inline-flex items-center rounded-full bg-ink px-3 py-1.5 text-xs font-semibold text-paper transition hover:bg-ink/90"
+                >
+                  Sign in
+                </Link>
+              </div>
+            ) : null}
           </div>
         </div>
       )}
