@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 import uvicorn
 
 from prompt_bank import normalize_prompt, random_suggestion
+from guess_features import feature_for_image
 
 app = FastAPI()
 
@@ -25,6 +26,7 @@ CACHE_DIR = Path(os.getenv("CACHE_DIR", "./doodle_cache"))
 MANIFEST_PATH = CACHE_DIR / "manifest.json"
 BUCKETS_DIR = CACHE_DIR / "buckets"
 ITEMS_DIR = CACHE_DIR / "items"
+GUESS_INDEX_PATH = CACHE_DIR / "guess_index.npz"
 
 # Optional in-memory caches for hot buckets/items so disk I/O stays minimal.
 ITEM_CACHE_SIZE = max(0, int(os.getenv("ITEM_CACHE_SIZE", "256")))
@@ -279,22 +281,87 @@ def decode_guess_image(req: GuessRequest) -> Image.Image:
     return render_strokes_to_image(req.paths, req.strokes, req.width, req.height)
 
 
+_GUESS_INDEX_LOCK = threading.Lock()
+_GUESS_INDEX: dict[str, Any] | None = None
+
+
+def _load_guess_index() -> dict[str, Any] | None:
+    global _GUESS_INDEX
+    if _GUESS_INDEX is not None:
+        return _GUESS_INDEX or None
+    with _GUESS_INDEX_LOCK:
+        if _GUESS_INDEX is not None:
+            return _GUESS_INDEX or None
+        if not GUESS_INDEX_PATH.exists():
+            _GUESS_INDEX = {}
+            return None
+        try:
+            data = np.load(GUESS_INDEX_PATH, allow_pickle=False)
+            keys = data["keys"]
+            features = data["features"].astype(np.float32)
+        except Exception:
+            _GUESS_INDEX = {}
+            return None
+        _GUESS_INDEX = {"keys": keys, "features": features}
+    return _GUESS_INDEX
+
+
+def _prompt_for_key(key: str) -> str | None:
+    with MANIFEST_LOCK:
+        target = CACHE_MANIFEST.get(key)
+    if not target:
+        return None
+    bucket_data = _load_bucket(target)
+    record = bucket_data.get(key) if bucket_data else None
+    if isinstance(record, dict):
+        prompt = record.get("prompt")
+        if isinstance(prompt, str) and prompt.strip():
+            return prompt.strip()
+    return key
+
+
+def _similar_cached_prompt(img: Image.Image, hints: list[str]) -> tuple[str | None, float]:
+    index = _load_guess_index()
+    if not index:
+        return None, 0.0
+    query = feature_for_image(img)
+    if not np.any(query):
+        return None, 0.0
+
+    features = index["features"]
+    scores = features @ query
+
+    hint_tokens = set()
+    for hint in hints:
+        hint_tokens |= tokenize_prompt(hint)
+    if hint_tokens:
+        keys = index["keys"]
+        boost = np.zeros(len(scores), dtype=np.float32)
+        for i, key in enumerate(keys):
+            overlap = len(hint_tokens & tokenize_prompt(str(key)))
+            if overlap:
+                boost[i] = 0.12 * min(1.0, overlap / len(hint_tokens))
+        scores = scores + boost
+
+    top_n = min(5, len(scores))
+    top_idx = np.argpartition(-scores, top_n - 1)[:top_n]
+    top_idx = top_idx[np.argsort(-scores[top_idx])]
+    best = float(scores[top_idx[0]])
+    # Slight variety: pick among near-equal best matches.
+    close_idx = [int(i) for i in top_idx if float(scores[i]) >= best - 0.01]
+    chosen = random.choice(close_idx) if close_idx else int(top_idx[0])
+    key = str(index["keys"][chosen])
+    prompt = _prompt_for_key(key)
+    if not prompt:
+        return None, 0.0
+    return prompt, max(0.0, min(1.0, float(scores[chosen])))
+
+
 def guess_from_strokes_and_image(req: GuessRequest, img: Image.Image) -> tuple[str, float]:
-    """Zero-AI local guesser using hints, stroke count, bounding-box shape, and dominant palette."""
+    """Local guesser: match the drawing to the most similar cached doodle image."""
     clean_hints = [h.strip() for h in (req.hints or []) if isinstance(h, str) and h.strip()]
 
-    # Dominant non-white color
     small = np.asarray(img.resize((64, 64), Image.Resampling.BILINEAR), dtype=np.float32)
-    non_white = small[small.mean(axis=2) < 240.0]
-    color_name = ""
-    if len(non_white) > 0:
-        dists = np.sum((PALETTE_RGB[:, None, :] - non_white[None, :, :]) ** 2, axis=2)
-        nearest = np.argmin(dists, axis=0)
-        top_idx, _ = Counter(int(i) for i in nearest).most_common(1)[0]
-        if top_idx not in (0, 7):
-            color_name = PALETTE_NAMES[top_idx]
-
-    # Simple coverage/shape estimate from grayscale pixels
     gray = cv2.cvtColor(small.astype(np.uint8), cv2.COLOR_RGB2GRAY)
     ink_mask = gray < 220
     coverage = float(ink_mask.mean())
@@ -302,15 +369,27 @@ def guess_from_strokes_and_image(req: GuessRequest, img: Image.Image) -> tuple[s
     if coverage < 0.002:
         return ("blank canvas", 0.1)
 
+    matched, score = _similar_cached_prompt(img, clean_hints)
+    if matched:
+        return (matched, round(score, 3))
+
+    # Fallback when the similarity index is missing: hints, then rough shape.
+    non_white = small[small.mean(axis=2) < 240.0]
+    color_name = ""
+    if len(non_white) > 0:
+        dists = np.sum((PALETTE_RGB[:7, None, :] - non_white[None, :, :]) ** 2, axis=2)
+        nearest = np.argmin(dists, axis=0)
+        top_idx, _ = Counter(int(i) for i in nearest).most_common(1)[0]
+        if top_idx not in (0, 7):
+            color_name = PALETTE_NAMES[top_idx]
+
     if clean_hints:
-        # Prefer hints that match the dominant color word if one exists
         if color_name:
             colored_hints = [h for h in clean_hints if color_name in h.lower()]
             if colored_hints:
                 return (random.choice(colored_hints), 0.35)
         return (random.choice(clean_hints), 0.25)
 
-    # Rough aspect-ratio shape guess
     ys, xs = np.where(ink_mask)
     w = max(1, int(xs.max() - xs.min()))
     h = max(1, int(ys.max() - ys.min()))
@@ -357,7 +436,10 @@ def cache_stats():
 
 @app.post("/cache/reload")
 def cache_reload():
+    global _GUESS_INDEX
     manifest = reload_cache_manifest()
+    with _GUESS_INDEX_LOCK:
+        _GUESS_INDEX = None
     return {"ok": True, "entries": len(manifest), "indexed_tokens": len(TOKEN_INDEX)}
 
 

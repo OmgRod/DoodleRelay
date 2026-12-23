@@ -16,7 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY prompt_bank.py main.py ./
+COPY prompt_bank.py guess_features.py main.py ./
 COPY doodle_cache ./doodle_cache
 
 EXPOSE 7865
