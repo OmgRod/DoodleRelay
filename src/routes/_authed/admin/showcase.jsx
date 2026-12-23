@@ -15,7 +15,7 @@ import { hasProfanity } from "@/lib/profanity";
 
 export const Route = createFileRoute("/_authed/admin/showcase")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Showcase Doodles — Admin" }] }),
+  head: () => ({ meta: [{ title: "Admin Showcase — Doodle Relay" }] }),
   loader: async () => {
     const [res, userRes] = await Promise.all([
       base44.entities.ShowcaseDoodle.list("-created_date", 30).catch(() => ({ items: [] })),

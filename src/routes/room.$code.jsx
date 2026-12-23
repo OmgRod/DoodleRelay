@@ -18,7 +18,7 @@ import RoomStatus from "@/components/game/RoomStatus";
 
 export const Route = createFileRoute("/room/$code")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Doodle Relay — room" }] }),
+  head: () => ({ meta: [{ title: "Room — Doodle Relay" }] }),
   component: RoomPage,
 });
 

@@ -108,9 +108,9 @@ export default function PlayerRow({ player, me, canManage, busyId }) {
               onClick={onDelete}
               disabled={locked || rowBusy}
               title="Delete this player and all their doodles"
-              className="rounded-full px-3 py-1.5 text-xs font-semibold border border-berry/50 text-berry hover:bg-berry hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold border border-berry/50 text-berry hover:bg-berry hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Trash2 className="mr-1 h-3 w-3" /> Delete
+              <Trash2 className="h-3 w-3 shrink-0" /> Delete
             </button>
           </div>
           {!isAdminPlayer && !isBanned && (

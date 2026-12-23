@@ -12,7 +12,7 @@ import { adminReports, restoreDoodle, deleteArchived, archiveDoodle } from "@/li
 
 export const Route = createFileRoute("/_authed/admin/reports")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Reports — Admin" }] }),
+  head: () => ({ meta: [{ title: "Admin Reports — Doodle Relay" }] }),
   component: AdminReportsPage,
 });
 

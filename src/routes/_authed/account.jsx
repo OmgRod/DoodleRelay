@@ -17,7 +17,7 @@ const asItems = (page) => (Array.isArray(page) ? page : page?.items || []);
 
 export const Route = createFileRoute("/_authed/account")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Your account — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Your Account — Doodle Relay" }] }),
   loader: async () => {
     const result = await listMyDoodles({ data: { page: 1, pageSize: 24 } });
     const [games] = await Promise.all([base44.entities.GameRecord.list("-created_date", 60)]);

@@ -9,7 +9,7 @@ import ChainPreview from "@/components/home/ChainPreview";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Doodle Relay — the drawing telephone game" },
+      { title: "Home — Doodle Relay" },
       {
         name: "description",
         content:
