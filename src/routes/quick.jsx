@@ -25,8 +25,8 @@ function QuickJoinPage() {
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-ink/55">
           {waiting > 1
-            ? `${waiting} players waiting - we'll open the room as soon as you're all here.`
-            : "You're first in the queue. We'll open a room in a moment if nobody else turns up."}
+            ? `${waiting} players waiting - we'll put you in a room as soon as there's space.`
+            : "You're first in the queue. Quick Join needs at least 2 players to open a room."}
         </p>
         <Link
           to="/"

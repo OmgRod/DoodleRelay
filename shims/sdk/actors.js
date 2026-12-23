@@ -11,8 +11,9 @@ import { scoreGuessMatch } from "../../src/lib/matchScore.js";
 const ALLOWED_EMOJIS = new Set(Object.values(EMOJI_PACKS).flatMap((pack) => pack.emojis));
 const ALLOWED_PROMPT_PACKS = Object.keys(PROMPT_PACKS);
 
-const SOLO_WAIT_MS = 12000;
-const GROUP_SIZE = 8;
+const QUICK_MIN_PLAYERS = 2;
+const QUICK_MAX_PLAYERS = 12;
+const QUICK_RESERVATION_MS = 20000;
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const PROMPT_SECONDS = 75;
 const NO_GUESS = "(no guess)";
@@ -79,9 +80,55 @@ const NON_ACTIVITY_TYPES = new Set(["sync", "join", "create", "init", "host", "i
 
 function roomRegistry() {
   if (!globalThis[ROOM_REGISTRY_KEY]) {
-    globalThis[ROOM_REGISTRY_KEY] = { official: new Set(), lastActivity: new Map() };
+    globalThis[ROOM_REGISTRY_KEY] = { official: new Set(), lastActivity: new Map(), quick: new Map() };
   }
-  return globalThis[ROOM_REGISTRY_KEY];
+  const reg = globalThis[ROOM_REGISTRY_KEY];
+  if (!reg.quick) reg.quick = new Map();
+  return reg;
+}
+
+// Quick Join rooms are tracked here so matchmaking can top up open rooms
+// before it opens another one.
+function markQuickRoom(code, patch = {}) {
+  const key = normalizeRoomCode(code);
+  if (!key || key === "DEFAULT") return null;
+  const reg = roomRegistry();
+  let room = reg.quick.get(key);
+  if (!room) {
+    room = {
+      code: key,
+      createdAt: Date.now(),
+      seated: 0,
+      humans: 0,
+      maxPlayers: QUICK_MAX_PLAYERS,
+      phase: "lobby",
+      status: "open",
+      pending: 0,
+      pendingAt: 0,
+    };
+    reg.quick.set(key, room);
+  }
+  Object.assign(room, patch);
+  return room;
+}
+
+function removeQuickRoom(code) {
+  const key = normalizeRoomCode(code);
+  if (key) roomRegistry().quick.delete(key);
+}
+
+function createQuickRoomCode() {
+  for (let i = 0; i < 50; i++) {
+    const code = safeFreshCode();
+    if (!isOfficialRoom(code)) {
+      registerRoom(code);
+      markQuickRoom(code);
+      return code;
+    }
+  }
+  const code = registerRoom(safeFreshCode());
+  markQuickRoom(code);
+  return code;
 }
 
 export function touchRoom(code, ts = Date.now()) {
@@ -334,21 +381,77 @@ class LocalMatchmaker extends LocalActor {
     this.broadcast({ type: "waiting", count: this.queue.length });
   }
 
+  /**
+   * Tops up open Quick Join rooms first (fullest room first, so rooms stay busy),
+   * then opens new rooms only for the overflow. A room needs at least two players.
+   */
   async match() {
+    const now = Date.now();
     const live = new Set(this.getConnections().map((c) => c.id));
     this.queue = this.queue.filter((entry) => live.has(entry.connId));
     if (this.queue.length === 0) return;
-    const oldest = this.queue[0];
-    const waited = Date.now() - (Number(oldest.since) || 0);
-    if (this.queue.length < 2 && waited < SOLO_WAIT_MS) return;
-    const group = this.queue.slice(0, GROUP_SIZE);
-    this.queue = this.queue.slice(group.length);
-    const code = registerRoom(safeFreshCode());
+
+    const reg = roomRegistry();
+    for (const code of Array.from(reg.quick.keys())) {
+      if (!reg.official.has(code)) reg.quick.delete(code);
+    }
+
+    const rooms = [];
+    for (const room of reg.quick.values()) {
+      if (room.pending && now - (room.pendingAt || 0) > QUICK_RESERVATION_MS) {
+        room.pending = 0;
+      }
+      if (room.phase !== "lobby" || room.status === "closed") continue;
+      rooms.push(room);
+    }
+    rooms.sort((a, b) => {
+      const aCount = (Number(a.seated) || 0) + (Number(a.pending) || 0);
+      const bCount = (Number(b.seated) || 0) + (Number(b.pending) || 0);
+      if (bCount !== aCount) return bCount - aCount;
+      return (a.createdAt || 0) - (b.createdAt || 0);
+    });
+
+    const remaining = this.queue.slice();
+    const assignments = new Map();
+    const assign = (code, entries) => {
+      if (!entries.length) return;
+      if (!assignments.has(code)) assignments.set(code, []);
+      assignments.get(code).push(...entries);
+    };
+
+    // Fill the fullest joinable Quick Join room first, then overflow to the next.
+    for (const room of rooms) {
+      if (!remaining.length) break;
+      const maxPlayers = Math.max(QUICK_MIN_PLAYERS, Number(room.maxPlayers) || QUICK_MAX_PLAYERS);
+      const used = (Number(room.seated) || 0) + (Number(room.pending) || 0);
+      const free = maxPlayers - used;
+      if (free <= 0) continue;
+      // Do not seat a lone player in an empty room: two players is the minimum.
+      if (used === 0 && remaining.length < QUICK_MIN_PLAYERS) continue;
+      const take = remaining.splice(0, Math.min(free, remaining.length));
+      if (!take.length) continue;
+      room.pending = (Number(room.pending) || 0) + take.length;
+      room.pendingAt = now;
+      assign(room.code, take);
+    }
+
+    // Any overflow opens a new Quick Join room, but only with two or more players.
+    while (remaining.length >= QUICK_MIN_PLAYERS) {
+      const group = remaining.splice(0, Math.min(QUICK_MAX_PLAYERS, remaining.length));
+      const code = createQuickRoomCode();
+      const room = markQuickRoom(code, { pending: group.length, pendingAt: now });
+      if (room) room.pending = group.length;
+      assign(code, group);
+    }
+    this.queue = remaining;
+
     const conns = this.getConnections();
-    for (const entry of group) {
-      const conn = conns.find((c) => c.id === entry.connId);
-      if (conn) {
-        conn.send({ type: "matched", code, targetConnId: entry.connId });
+    for (const [code, entries] of assignments) {
+      for (const entry of entries) {
+        const conn = conns.find((c) => c.id === entry.connId);
+        if (conn) {
+          conn.send({ type: "matched", code, targetConnId: entry.connId });
+        }
       }
     }
   }
@@ -450,6 +553,27 @@ class LocalRelayRoom extends LocalActor {
 
   _noteActivity() {
     touchRoom(this._roomKey());
+  }
+
+  /** Keeps the Quick Join room registry in step with the live room state. */
+  _syncQuickRoom() {
+    const key = this._roomKey();
+    const reg = roomRegistry();
+    const room = reg.quick.get(key);
+    if (!room) return;
+    const ordered = this._getOrderedSeatedPlayers();
+    const seated = ordered.length;
+    const humans = ordered.filter((p) => !p.isBot).length;
+    const addedHumans = Math.max(0, humans - (Number(room.humans) || 0));
+    if (addedHumans > 0 && room.pending > 0) {
+      room.pending = Math.max(0, room.pending - addedHumans);
+    }
+    room.seated = seated;
+    room.humans = humans;
+    room.maxPlayers = Number(this.state.maxPlayers) || QUICK_MAX_PLAYERS;
+    room.phase = this.state.phase || "lobby";
+    room.status = this.state.status || "open";
+    room.updatedAt = Date.now();
   }
 
   _closeConnById(connId) {
@@ -767,6 +891,7 @@ class LocalRelayRoom extends LocalActor {
   }
 
   _broadcastPersonalized(lastMsg = null) {
+    this._syncQuickRoom();
     for (const c of this.getConnections()) {
       const snap = this.buildSnapshot(c.id);
       const assignment = snap.you ? snap.assignments?.[c.id] || null : null;
@@ -1816,6 +1941,10 @@ export function createServerActors() {
       }
       reg.official.delete(key);
       reg.lastActivity.delete(key);
+      reg.quick.delete(key);
+    }
+    for (const key of Array.from(reg.quick.keys())) {
+      if (!reg.official.has(key)) reg.quick.delete(key);
     }
     for (const key of Array.from(relayRoomHosts.keys())) {
       if (!reg.official.has(key)) relayRoomHosts.delete(key);
