@@ -37,6 +37,8 @@ import { isOfficialRoom } from "../../../../../shims/sdk/actors.js";
 import { isOwnerEmail } from "@/lib/admin.server";
 import {
   ALL_ITEMS,
+  AFFILIATE_MAX,
+  AFFILIATE_REWARD,
   REWARD_RATES,
   SOLO_STREAK_CAP,
   computeRewardBreakdown,
@@ -138,6 +140,122 @@ function getPublicOrigin(request) {
   const proto = forwardedProto || url.protocol.replace(":", "");
   const host = forwardedHost || url.host;
   return `${proto}://${host}`;
+}
+
+const AFFILIATE_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+function requestIpHash(request) {
+  const forwarded = (request.headers.get("x-forwarded-for") || "").split(",")[0].trim();
+  const real = (request.headers.get("x-real-ip") || "").trim();
+  const ip = forwarded || real;
+  if (!ip) return null;
+  return crypto.createHash("sha256").update(`${ip}:${JWT_SECRET}`).digest("hex");
+}
+
+async function generateAffiliateCode(db) {
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const bytes = crypto.randomBytes(8);
+    let code = "";
+    for (let i = 0; i < 8; i++) code += AFFILIATE_CODE_ALPHABET[bytes[i] % AFFILIATE_CODE_ALPHABET.length];
+    const clash = await db.User.findUnique({ where: { affiliateCode: code }, select: { id: true } });
+    if (!clash) return code;
+  }
+  return `A${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
+}
+
+async function ensureAffiliateCode(db, user) {
+  if (user.affiliateCode) return user.affiliateCode;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = await generateAffiliateCode(db);
+    try {
+      await db.User.update({ where: { id: user.id }, data: { affiliateCode: code } });
+      return code;
+    } catch (err) {
+      if (err?.code !== "P2002") throw err;
+    }
+  }
+  throw new Error("Could not create an affiliate code");
+}
+
+async function attachAffiliateReferral(db, user, rawRef) {
+  const code = String(rawRef || "").trim().toUpperCase().slice(0, 32);
+  if (!code) return;
+  const referrer = await db.User.findUnique({
+    where: { affiliateCode: code },
+    select: { id: true, email: true },
+  });
+  if (!referrer || referrer.id === user.id) return;
+  if (String(referrer.email || "").toLowerCase() === String(user.email || "").toLowerCase()) return;
+  const existing = await db.AffiliateReferral.findUnique({ where: { referredUserId: user.id } });
+  if (existing) return;
+  try {
+    await db.AffiliateReferral.create({ data: { referrerId: referrer.id, referredUserId: user.id } });
+  } catch { /* duplicate or invalid referral: signup still works */ }
+}
+
+async function applyAffiliateReward(db, user) {
+  const referral = await db.AffiliateReferral.findUnique({
+    where: { referredUserId: user.id },
+    include: { referrer: true },
+  });
+  if (!referral || referral.status !== "pending") return null;
+  const reject = async (reason) => {
+    await db.AffiliateReferral.update({
+      where: { id: referral.id },
+      data: { status: "rejected", reason },
+    }).catch(() => {});
+    return { rewarded: false, reason };
+  };
+  const referrer = referral.referrer;
+  if (!referrer) return reject("referrer_missing");
+  if (referrer.id === user.id) return reject("self_referral");
+  if (String(referrer.email || "").toLowerCase() === String(user.email || "").toLowerCase()) {
+    return reject("same_email");
+  }
+  if (user.signupIpHash && referrer.signupIpHash && user.signupIpHash === referrer.signupIpHash) {
+    return reject("same_network");
+  }
+  try {
+    const result = await db.$transaction(async (tx) => {
+      const fresh = await tx.AffiliateReferral.findUnique({ where: { id: referral.id } });
+      if (!fresh || fresh.status !== "pending") return null;
+      const rewardedCount = await tx.AffiliateReferral.count({
+        where: { referrerId: referrer.id, status: "rewarded" },
+      });
+      if (rewardedCount >= AFFILIATE_MAX) return { rejected: "limit_reached" };
+      await tx.User.update({
+        where: { id: referrer.id },
+        data: {
+          xp: { increment: AFFILIATE_REWARD.xp },
+          points: { increment: AFFILIATE_REWARD.points },
+        },
+      });
+      await tx.User.update({
+        where: { id: user.id },
+        data: {
+          xp: { increment: AFFILIATE_REWARD.xp },
+          points: { increment: AFFILIATE_REWARD.points },
+        },
+      });
+      await tx.AffiliateReferral.update({
+        where: { id: referral.id },
+        data: {
+          status: "rewarded",
+          xpAwarded: AFFILIATE_REWARD.xp,
+          pointsAwarded: AFFILIATE_REWARD.points,
+          rewarded_at: new Date(),
+        },
+      });
+      return { rewarded: true };
+    });
+    if (result?.rejected) return reject(result.rejected);
+    return result?.rewarded
+      ? { rewarded: true, xp: AFFILIATE_REWARD.xp, points: AFFILIATE_REWARD.points }
+      : null;
+  } catch (err) {
+    console.error("[affiliate] reward error:", err);
+    return null;
+  }
 }
 
 // A provider is offered only when both its client id and secret are filled in.
@@ -245,6 +363,40 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               },
               emailTwoFactorAvailable: emailTwoFactorConfigured(),
             },
+          });
+        }
+
+        if (path === "affiliate") {
+          if (!user) return errorResponse("Unauthorized", 401);
+          const db = await getPrisma();
+          const code = await ensureAffiliateCode(db, user);
+          const [referrals, rewardedCount] = await Promise.all([
+            db.AffiliateReferral.findMany({
+              where: { referrerId: user.id },
+              include: { referred: { select: { full_name: true } } },
+              orderBy: { created_at: "desc" },
+              take: 25,
+            }),
+            db.AffiliateReferral.count({ where: { referrerId: user.id, status: "rewarded" } }),
+          ]);
+          const rewarded = referrals.filter((row) => row.status === "rewarded");
+          return json({
+            code,
+            link: `${getPublicOrigin(request)}/register?ref=${encodeURIComponent(code)}`,
+            max: AFFILIATE_MAX,
+            reward: AFFILIATE_REWARD,
+            rewardedCount,
+            pendingCount: referrals.filter((row) => row.status === "pending").length,
+            slotsLeft: Math.max(0, AFFILIATE_MAX - rewardedCount),
+            totalEarnedXp: rewarded.reduce((sum, row) => sum + (row.xpAwarded || 0), 0),
+            totalEarnedPoints: rewarded.reduce((sum, row) => sum + (row.pointsAwarded || 0), 0),
+            referrals: referrals.map((row) => ({
+              id: row.id,
+              name: row.referred?.full_name || "Friend",
+              status: row.status,
+              created_at: row.created_at,
+              rewarded_at: row.rewarded_at,
+            })),
           });
         }
 
@@ -537,7 +689,11 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               canView: true,
               showDoodles: target.showDoodles ?? true,
               showStats: target.showStats ?? true,
+              xp: target.xp || 0,
+              points: target.points || 0,
               crowns: target.crowns || 0,
+              level: levelProgress(target.xp || 0).level,
+              levelProgress: levelProgress(target.xp || 0),
               equipped: normalizeEquipped(target),
               isOnline,
               isFollowing,
@@ -850,6 +1006,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
 
           const passwordHash = await bcrypt.hash(password, 12);
           const rawName = email.split("@")[0];
+          const ipHash = requestIpHash(request);
           const existing = await db.User.findUnique({ where: { email }, include: { emails: true } });
           let user = existing;
           if (existing) {
@@ -857,7 +1014,12 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             if (verified) return errorResponse("Email already registered", 409);
             user = await db.User.update({
               where: { id: existing.id },
-              data: { passwordHash, full_name: hasProfanity(rawName) ? "Player" : rawName },
+              data: {
+                passwordHash,
+                full_name: hasProfanity(rawName) ? "Player" : rawName,
+                affiliateCode: existing.affiliateCode || (await generateAffiliateCode(db)),
+                signupIpHash: existing.signupIpHash || ipHash,
+              },
             });
             if (!(existing.emails || []).some((e) => e.email === email)) {
               await db.UserEmail.create({
@@ -872,12 +1034,16 @@ export const Route = createFileRoute("/api/base44/auth/$")({
                 full_name: hasProfanity(rawName) ? "Player" : rawName,
                 permissions: "[]",
                 role: "user",
+                affiliateCode: await generateAffiliateCode(db),
+                signupIpHash: ipHash,
               },
             });
             await db.UserEmail.create({
               data: { userId: user.id, email, isPrimary: true, verified: false },
             });
           }
+
+          await attachAffiliateReferral(db, user, body.ref);
 
           const code = sixDigitCode();
           await db.AuthToken.deleteMany({ where: { email, purpose: "register" } });
@@ -931,8 +1097,9 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           await db.AuthToken.deleteMany({ where: { email, purpose: "register" } });
           await db.UserEmail.updateMany({ where: { email }, data: { verified: true } });
           await db.User.update({ where: { id: user.id }, data: { email_verified: new Date() } });
+          const affiliateReward = await applyAffiliateReward(db, user);
           console.log(`[auth] email verified for ${email}`);
-          return json(await createLoginResult(db, user, request));
+          return json({ ...(await createLoginResult(db, user, request)), affiliateReward });
         }
 
         // ── Login ──
@@ -1149,7 +1316,13 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             promptIntact: body.counts?.promptIntact,
             votes: body.counts?.votes,
           };
-          const reward = computeRewardBreakdown(counts, { dailyFirst, multiplier, crowns: crownsGain });
+          const scorePoints = Math.max(0, Math.min(1000, Math.trunc(Number(body.scorePoints) || 0)));
+          const reward = computeRewardBreakdown(counts, {
+            dailyFirst,
+            multiplier,
+            crowns: crownsGain,
+            scorePoints,
+          });
           const updated = await db.$transaction(async (tx) => {
             const saved = await tx.MatchReward.create({
               data: {
@@ -1193,15 +1366,19 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           const user = await getSessionUser(request);
           if (!user) return errorResponse("Unauthorized", 401);
           if (!body.correct) return json({ ok: true, xpGain: 0, pointsGain: 0, breakdown: [] });
+          const partial = Boolean(body.partial);
           const streak = Math.max(1, Math.min(SOLO_STREAK_CAP, Math.trunc(Number(body.streak) || 1)));
-          const xpGain = REWARD_RATES.solo_correct.xp + REWARD_RATES.solo_streak.xp * (streak - 1);
-          const pointsGain = REWARD_RATES.solo_correct.points + REWARD_RATES.solo_streak.points * (streak - 1);
+          const fullXp = REWARD_RATES.solo_correct.xp + REWARD_RATES.solo_streak.xp * (streak - 1);
+          const fullPoints = REWARD_RATES.solo_correct.points + REWARD_RATES.solo_streak.points * (streak - 1);
+          const xpGain = partial ? Math.max(1, Math.ceil(fullXp * 0.5)) : fullXp;
+          const pointsGain = partial ? Math.max(1, Math.ceil(fullPoints * 0.5)) : fullPoints;
           const updated = await db.User.update({
             where: { id: user.id },
             data: { xp: { increment: xpGain }, points: { increment: pointsGain } },
           });
           return json({
             ok: true,
+            partial,
             xpGain,
             pointsGain,
             xp: updated.xp,

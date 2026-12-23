@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Pencil, Sparkles, Users, Smartphone, Zap, ShoppingBag, Gamepad2 } from "lucide-react";
+import { ArrowRight, Pencil, Sparkles, Users, Smartphone, Zap, ShoppingBag, Gamepad2, Gift } from "lucide-react";
 import { toast } from "sonner";
 import TopNav from "@/components/TopNav";
 import JoinForm from "@/components/home/JoinForm";
 import ChainPreview from "@/components/home/ChainPreview";
+import { AFFILIATE_MAX, AFFILIATE_REWARD } from "@/lib/progression";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -122,7 +123,16 @@ function Home() {
                 >
                   <ShoppingBag className="h-3.5 w-3.5" /> Points Shop
                 </Link>
+                <Link
+                  to="/account"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-grape/30 bg-grape/10 px-3 py-1.5 text-xs font-semibold text-ink/80 transition hover:border-grape/60 hover:text-ink"
+                >
+                  <Gift className="h-3.5 w-3.5 text-grape" /> Invite friends: +{AFFILIATE_REWARD.xp} XP +{AFFILIATE_REWARD.points} pts each
+                </Link>
               </div>
+              <p className="mt-2 text-[0.7rem] text-ink/45">
+                Affiliate program: earn the bonus for up to {AFFILIATE_MAX} verified friends. Get your link in Account settings.
+              </p>
             </div>
 
             <ChainPreview />

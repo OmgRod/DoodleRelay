@@ -6,6 +6,7 @@ import { ActorHost, LocalActor } from "./actor-runtime.js";
 import { randomSuggestion, suggestionForPack } from "../../src/lib/relay/prompts.js";
 import { hasProfanity, maskProfanity } from "../../src/lib/profanity.js";
 import { EMOJI_PACKS } from "../../src/lib/progression.js";
+import { scoreGuessMatch } from "../../src/lib/matchScore.js";
 
 const ALLOWED_EMOJIS = new Set(Object.values(EMOJI_PACKS).flatMap((pack) => pack.emojis));
 const ALLOWED_PROMPT_PACKS = ["default", "gaming", "unhinged", "movies", "animals"];
@@ -210,15 +211,6 @@ function getTotalTurns(seatCount, closingStep) {
   return base + (base > 0 && closingStep ? 1 : 0);
 }
 
-function normalizeText(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^(a|an|the)\s+/, "");
-}
-
 /** Copies a frame with a small offset for an animation bot's next frame. */
 function nudgeStrokes(strokes, dx, dy) {
   return (Array.isArray(strokes) ? strokes : []).map((stroke) => ({
@@ -283,9 +275,9 @@ async function fetchBotPrompt(aiBase, exclude) {
 
 async function fetchBotGuess(aiBase, book, prevStep, useAI = true) {
   const strokes = prevStep?.strokes || prevStep?.drawing || [];
-  const fallback =
-    (prevStep?.text && prevStep.text.trim()) ||
-    "A mysterious drawing";
+  // Bots guess from the drawing only. Never fall back to the source prompt:
+  // otherwise a bot gets free points by repeating a prompt it already knows.
+  const fallback = "A mysterious drawing";
   if (!useAI) return fallback;
   try {
     const res = await fetch(`${aiBase}/guess`, {
@@ -887,7 +879,6 @@ class LocalRelayRoom extends LocalActor {
   _evaluateScores(seated) {
     const books = this.state.books || [];
     const deltas = {};
-    const noGuess = normalizeText(NO_GUESS);
     for (const book of books) {
       const pages = book.pages || [];
       for (let j = 2; j < pages.length; j += 2) {
@@ -895,12 +886,15 @@ class LocalRelayRoom extends LocalActor {
         const source = pages[j - 2];
         if (!caption || !source) continue;
         if (caption.kind !== "guess" || (source.kind !== "guess" && source.kind !== "prompt")) continue;
-        const want = normalizeText(source.text);
-        const got = normalizeText(caption.text);
-        if (!want || !got || got === noGuess || got !== want) continue;
+        const result = scoreGuessMatch(source.text, caption.text);
+        if (!result.points) continue;
         const drawer = pages[j - 1];
-        if (drawer && typeof drawer.seat === "number") deltas[drawer.seat] = (deltas[drawer.seat] || 0) + 1;
-        if (typeof caption.seat === "number") deltas[caption.seat] = (deltas[caption.seat] || 0) + 1;
+        if (drawer && typeof drawer.seat === "number") {
+          deltas[drawer.seat] = (deltas[drawer.seat] || 0) + result.points;
+        }
+        if (typeof caption.seat === "number") {
+          deltas[caption.seat] = (deltas[caption.seat] || 0) + result.points;
+        }
       }
     }
     const scores = { ...(this.state.scores || {}) };
@@ -1097,7 +1091,7 @@ class LocalRelayRoom extends LocalActor {
                 turn,
                 seat: p.seat,
                 author: cleanName(p.name) || "Bot",
-                text: prompt,
+                text: "",
                 drawing: strokes,
                 strokes,
                 ar: 4 / 3,
@@ -1183,8 +1177,10 @@ class LocalRelayRoom extends LocalActor {
     const winnerSeats = new Set(
       [winners.drawing.winnerSeat, winners.guess.winnerSeat].filter((seat) => seat !== null)
     );
+    const scoreDeltas = this.state.mode === "score" ? this.state.lastScores?.deltas || [] : [];
     const rewards = seated.map((p) => {
       const c = counts[p.seat] || { prompts: 0, drawings: 0, promptIntact: 0 };
+      const scoreRow = scoreDeltas.find((row) => row.seat === p.seat);
       return {
         seat: p.seat,
         name: cleanName(p.name) || "Player",
@@ -1195,6 +1191,7 @@ class LocalRelayRoom extends LocalActor {
           promptIntact: c.promptIntact || 0,
           votes: votesReceived[p.seat] || 0,
         },
+        scorePoints: Math.max(0, Math.round(Number(scoreRow?.points) || 0)),
         crown: winnerSeats.has(p.seat) ? 1 : 0,
         isWinner: winnerSeats.has(p.seat),
       };

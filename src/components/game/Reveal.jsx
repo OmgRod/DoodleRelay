@@ -335,7 +335,7 @@ export default function Reveal({ state, send }) {
               className="ml-11 mt-2 rounded-2xl border border-ink/10 bg-white px-4 py-3 sm:ml-12"
             >
               <p className="text-[0.55rem] font-bold uppercase tracking-[0.18em] text-ink/40">
-                Points this game
+                Score points this game — added to your account Points
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {state.lastScores.deltas.map((row) => (

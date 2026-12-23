@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { REWARD_RATES, levelProgress } from "@/lib/progression";
+import { scoreGuessMatch } from "@/lib/matchScore";
 
 export const Route = createFileRoute("/solo")({
   ssr: false,
@@ -19,25 +20,15 @@ function noProfanity(text) {
   return String(text || "").replace(/\s+/g, " ").trim().slice(0, 80);
 }
 
-function wordsOf(text) {
-  return noProfanity(text)
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]/g, " ")
-    .split(/\s+/)
-    .filter((word) => word.length > 2);
-}
-
-function isCorrectGuess(guess, prompt) {
-  const norm = (value) => noProfanity(value).toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-  if (!guess || !prompt) return false;
-  if (norm(guess) === norm(prompt)) return true;
-  const promptWords = wordsOf(prompt);
-  const guessWords = wordsOf(guess);
-  if (!promptWords.length || !guessWords.length) return false;
-  const hits = guessWords.filter((word) => promptWords.includes(word));
-  if (!hits.length) return false;
-  const needed = Math.max(1, Math.ceil(promptWords.length / 2));
-  return hits.length >= needed || hits.length >= 2;
+function soloRewardFor(streak, partial) {
+  const steps = Math.max(0, Math.min(10, streak - 1));
+  const fullXp = REWARD_RATES.solo_correct.xp + REWARD_RATES.solo_streak.xp * steps;
+  const fullPoints = REWARD_RATES.solo_correct.points + REWARD_RATES.solo_streak.points * steps;
+  if (!partial) return { xp: fullXp, points: fullPoints };
+  return {
+    xp: Math.max(1, Math.ceil(fullXp * 0.5)),
+    points: Math.max(1, Math.ceil(fullPoints * 0.5)),
+  };
 }
 
 function authHeaders() {
@@ -72,6 +63,7 @@ function SoloPage() {
   const [loading, setLoading] = useState(true);
   const [guess, setGuess] = useState("");
   const [result, setResult] = useState(null);
+  const [earned, setEarned] = useState(null);
   const [streak, setStreak] = useState(0);
   const [best, setBest] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -79,6 +71,7 @@ function SoloPage() {
   const loadDoodle = useCallback(async (exclude = "") => {
     setLoading(true);
     setResult(null);
+    setEarned(null);
     setGuess("");
     try {
       const res = await fetch(`/api/base44/auth/solo-doodle?style=any&exclude=${encodeURIComponent(exclude)}`);
@@ -106,35 +99,49 @@ function SoloPage() {
     if (!doodle || result || busy) return;
     const clean = noProfanity(guess);
     if (!clean) return;
-    const ok = isCorrectGuess(clean, doodle.prompt);
+    const match = scoreGuessMatch(doodle.prompt, clean);
+    const ok = match.tier !== "none";
+    const partial = match.tier === "partial";
     const nextStreak = ok ? streak + 1 : 0;
     setStreak(nextStreak);
+    setEarned(null);
     if (ok && nextStreak > best) {
       setBest(nextStreak);
       try {
         window.localStorage.setItem("doodlerelay_solo_best", String(nextStreak));
       } catch { /* ignore */ }
     }
-    setResult({ ok, answer: doodle.prompt, guess: clean });
+    setResult({ ok, partial, matchedPoints: match.points, answer: doodle.prompt, guess: clean });
 
     if (ok) {
+      const reward = soloRewardFor(nextStreak, partial);
       if (user) {
         setBusy(true);
         try {
           const res = await fetch("/api/base44/auth/solo-reward", {
             method: "POST",
             headers: authHeaders(),
-            body: JSON.stringify({ correct: true, streak: nextStreak }),
+            body: JSON.stringify({ correct: true, partial, streak: nextStreak }),
           });
-          if (res.ok) await refresh();
-        } catch { /* ignore */ }
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            setEarned({
+              xp: Number(data.xpGain) || reward.xp,
+              points: Number(data.pointsGain) || reward.points,
+              partial,
+            });
+            await refresh();
+          } else {
+            setEarned({ ...reward, partial });
+          }
+        } catch {
+          setEarned({ ...reward, partial });
+        }
         setBusy(false);
       } else {
-        const bonusSteps = Math.min(10, nextStreak - 1);
-        const xpGain = REWARD_RATES.solo_correct.xp + REWARD_RATES.solo_streak.xp * bonusSteps;
-        const pointsGain = REWARD_RATES.solo_correct.points + REWARD_RATES.solo_streak.points * bonusSteps;
         const prev = readGuest();
-        writeGuest({ ...prev, xp: prev.xp + xpGain, points: prev.points + pointsGain });
+        writeGuest({ ...prev, xp: prev.xp + reward.xp, points: prev.points + reward.points });
+        setEarned({ ...reward, partial });
       }
     }
   };
@@ -142,6 +149,7 @@ function SoloPage() {
   const skip = () => {
     if (!doodle || result) return;
     setStreak(0);
+    setEarned(null);
     setResult({ ok: false, answer: doodle.prompt, guess: "", skipped: true });
   };
 
@@ -155,7 +163,8 @@ function SoloPage() {
           <div>
             <h1 className="font-display text-3xl font-bold text-ink">Solo Endless</h1>
             <p className="mt-1 text-sm text-ink/55">
-              Guess the bot&apos;s doodle to keep your streak alive. Built from the pre-generated doodle cache.
+              Guess the bot&apos;s doodle to keep your streak alive. Close answers get partial credit and
+              partial rewards — for example, naming the key subject still counts.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -171,8 +180,9 @@ function SoloPage() {
         <div className="mt-4 rounded-2xl border border-ink/10 bg-white p-3 text-xs text-ink/60">
           {user ? (
             <span>
-              Level {progress.level} · {user.xp || 0} XP · {user.points || 0} Points. Correct guesses earn +10 XP
-              / +5 Points plus a streak bonus (up to ×10).
+              Level {progress.level} · {user.xp || 0} XP · {user.points || 0} Points. Full guesses earn +10 XP
+              / +5 Points plus a streak bonus (up to ×10). Close guesses earn half rewards and still count
+              for your streak.
             </span>
           ) : (
             <span className="flex flex-wrap items-center gap-2">
@@ -225,16 +235,33 @@ function SoloPage() {
                 <div className="mt-4 space-y-3">
                   <div
                     className={`rounded-2xl border p-4 ${
-                      result.ok ? "border-minty/50 bg-minty/15" : "border-berry/40 bg-berry/10"
+                      result.partial
+                        ? "border-sunny/70 bg-sunny/15"
+                        : result.ok
+                          ? "border-minty/50 bg-minty/15"
+                          : "border-berry/40 bg-berry/10"
                     }`}
                   >
                     <p className="font-display text-lg font-semibold text-ink">
-                      {result.ok ? "Correct!" : result.skipped ? "Skipped" : "Not quite"}
+                      {result.partial
+                        ? "Close enough — partial credit!"
+                        : result.ok
+                          ? "Correct!"
+                          : result.skipped
+                            ? "Skipped"
+                            : "Not quite"}
                     </p>
                     <p className="mt-1 text-sm text-ink/65">
                       {result.skipped ? "You gave up." : `You guessed “${result.guess}”.`} The prompt was{" "}
                       <span className="font-semibold text-ink">“{result.answer}”</span>.
+                      {result.partial ? " You matched part of the answer, so you get partial points." : ""}
                     </p>
+                    {result.ok && earned && (
+                      <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/75 px-2.5 py-1 text-xs font-bold text-ink">
+                        <Star className="h-3.5 w-3.5 text-grape" /> +{earned.xp} XP · +{earned.points} Points
+                        {earned.partial ? " (partial)" : ""}
+                      </p>
+                    )}
                     {result.ok && !user && (
                       <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-ink/70">
                         <Star className="h-3.5 w-3.5" /> Guest reward pending — sign in to save it.

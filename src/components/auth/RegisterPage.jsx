@@ -1,5 +1,5 @@
-import { Lock, Mail, UserPlus } from "lucide-react";
-import { useState } from "react";
+import { Gift, Lock, Mail, UserPlus } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { AuthLayout } from "@/components/auth/AuthLayout";
@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { getAppParams } from "@/lib/app-params";
 import { passwordErrorMessage, passwordRules, UNMET_POLICY_MESSAGE } from "@/lib/passwordPolicy";
 import { safeReturnTo } from "@/lib/authReturnTo";
+import { AFFILIATE_REWARD } from "@/lib/progression";
 import TopNav from "@/components/TopNav";
 
 // On a private app a new address becomes an access request: the proven code confirms it for the owner.
@@ -52,9 +53,15 @@ export function RegisterPage() {
   // Kept once the code is spent, so a failed submit retries only the submit.
   const [confirmationToken, setConfirmationToken] = useState(null);
   const [breached, setBreached] = useState(false);
+  const [refCode, setRefCode] = useState("");
   const appInfo = useAppInfo();
   const authConfig = appInfo?.auth_config;
   const rules = passwordRules(appInfo?.password_policy, password);
+
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("ref");
+    if (raw) setRefCode(raw.trim().toUpperCase().slice(0, 32));
+  }, []);
 
   async function register(e) {
     e.preventDefault();
@@ -69,7 +76,7 @@ export function RegisterPage() {
     }
     setBusy(true);
     try {
-      const result = await base44.auth.register({ email, password });
+      const result = await base44.auth.register({ email, password, ref: refCode || undefined });
       setBreached(Boolean(result?.password_breached));
       setStep("otp");
     } catch (err) {
@@ -184,6 +191,11 @@ export function RegisterPage() {
           <p className="mb-4 text-sm text-muted-foreground">
             We sent a 6-digit code to <span className="font-medium text-foreground">{email}</span>.
           </p>
+          {refCode && (
+            <p className="mb-4 rounded-xl border border-sunny/60 bg-sunny/15 p-3 text-xs text-ink/75">
+              Verify your email to claim your invite bonus: +{AFFILIATE_REWARD.xp} XP and +{AFFILIATE_REWARD.points} Points.
+            </p>
+          )}
           <AuthError>{error}</AuthError>
           {breached && <BreachedPasswordNote />}
           {/* Codes read left-to-right in every language, also on an RTL page. */}
@@ -219,6 +231,15 @@ export function RegisterPage() {
         </>
       )}
       <AuthError>{error}</AuthError>
+      {refCode && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-sunny/60 bg-sunny/15 p-3 text-xs text-ink/75">
+          <Gift className="mt-0.5 h-4 w-4 shrink-0 text-grape" />
+          <span>
+            A friend invited you! Verify your email to get a free welcome bonus of{" "}
+            <strong>+{AFFILIATE_REWARD.xp} XP</strong> and <strong>+{AFFILIATE_REWARD.points} Points</strong>.
+          </span>
+        </div>
+      )}
       <form onSubmit={register} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="register-email">Email</Label>

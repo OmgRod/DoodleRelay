@@ -58,6 +58,7 @@ export default function MatchResults({ state, code }) {
           matchId: results.id,
           counts: own.counts,
           crown: own.crown,
+          scorePoints: own.scorePoints || 0,
         }),
       })
         .then(async (res) => {
@@ -79,6 +80,7 @@ export default function MatchResults({ state, code }) {
         dailyFirst,
         multiplier: 1,
         crowns: own.crown,
+        scorePoints: own.scorePoints || 0,
       });
       const next = {
         xp: prev.xp + reward.xp,

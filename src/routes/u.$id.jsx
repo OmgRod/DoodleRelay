@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Crown, Flag, Lock, UserCheck, UserPlus } from "lucide-react";
+import { Coins, Crown, Flag, Lock, Sparkles, Star, UserCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import TopNav from "@/components/TopNav";
 import ReportDialog from "@/components/ReportDialog";
 import DoodleTile from "@/components/account/DoodleTile";
 import UserAvatar from "@/components/account/UserAvatar";
 import { useAuth } from "@/lib/AuthContext";
-import { frameClass, titleName } from "@/lib/progression";
+import { frameClass, levelProgress, titleName } from "@/lib/progression";
 
 export const Route = createFileRoute("/u/$id")({
   ssr: false,
@@ -117,11 +117,16 @@ function PublicProfilePage() {
                     />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h1 className="font-display text-2xl font-bold text-ink">{profile.full_name}</h1>
                       <span className={`text-xs font-medium ${profile.isOnline ? "text-emerald-600" : "text-ink/45"}`}>
                         {profile.isOnline ? "Online" : "Offline"}
                       </span>
+                      {profile.showStats !== false && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-grape/10 px-2.5 py-0.5 text-[0.7rem] font-bold text-grape">
+                          <Star className="h-3 w-3" /> Level {profile.level || levelProgress(profile.xp || 0).level}
+                        </span>
+                      )}
                       {profile.equipped?.title && (
                         <span className="rounded-full bg-grape/10 px-2 py-0.5 text-[0.65rem] font-semibold text-grape">
                           {titleName(profile.equipped.title) || profile.equipped.title}
@@ -200,16 +205,49 @@ function PublicProfilePage() {
                 </div>
               ) : (
                 profile.showStats && (
-                  <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <div className="rounded-xl bg-ink/[0.03] p-4">
-                      <div className="text-xs text-ink/50">Games played</div>
-                      <div className="mt-1 text-xl font-bold text-ink">{profile.gamesCount ?? 0}</div>
+                  <>
+                    {(() => {
+                      const progress = profile.levelProgress || levelProgress(profile.xp || 0);
+                      return (
+                        <div className="mt-6 rounded-2xl border border-grape/20 bg-gradient-to-r from-grape/10 via-sunny/10 to-berry/10 p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="flex items-center gap-2 text-sm font-bold text-ink">
+                              <Sparkles className="h-4 w-4 text-grape" /> Level {progress.level}
+                              <span className="text-xs font-medium text-ink/55">{progress.xp} XP</span>
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink/70">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-white/75 px-2.5 py-1">
+                                <Star className="h-3.5 w-3.5 text-grape" /> {progress.xp} XP
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-white/75 px-2.5 py-1">
+                                <Coins className="h-3.5 w-3.5 text-sunny" /> {profile.points ?? 0} Points
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-white/75 px-2.5 py-1">
+                                <Crown className="h-3.5 w-3.5 text-berry" /> {profile.crowns ?? 0} Crowns
+                              </span>
+                            </div>
+                          </div>
+                          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-white/80">
+                            <div className="h-full rounded-full bg-grape transition-all" style={{ width: `${progress.percent}%` }} />
+                          </div>
+                          <p className="mt-1.5 text-[0.7rem] text-ink/55">
+                            {progress.needed} XP to Level {progress.level + 1}. Earn XP and Points by playing matches,
+                            Score mode, Solo Endless and inviting friends.
+                          </p>
+                        </div>
+                      );
+                    })()}
+                    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <div className="rounded-xl bg-ink/[0.03] p-4">
+                        <div className="text-xs text-ink/50">Games played</div>
+                        <div className="mt-1 text-xl font-bold text-ink">{profile.gamesCount ?? 0}</div>
+                      </div>
+                      <div className="rounded-xl bg-ink/[0.03] p-4">
+                        <div className="text-xs text-ink/50">Rounds</div>
+                        <div className="mt-1 text-xl font-bold text-ink">{profile.roundsCount ?? 0}</div>
+                      </div>
                     </div>
-                    <div className="rounded-xl bg-ink/[0.03] p-4">
-                      <div className="text-xs text-ink/50">Rounds</div>
-                      <div className="mt-1 text-xl font-bold text-ink">{profile.roundsCount ?? 0}</div>
-                    </div>
-                  </div>
+                  </>
                 )
               )}
             </div>

@@ -753,7 +753,13 @@ export default function Lobby({ code, state, send }) {
                   <strong className="block text-ink">Normal</strong>
                   Classic telephone game style where players alternate between drawing prompts and guessing previous drawings.
                   <span className="block mt-2 font-semibold text-ink">Score</span>
-                  Competitive variant where points are awarded based on correct guesses and entertaining doodles.
+                  Competitive variant where correct guesses earn 10 points. Close answers are checked with a
+                  Levenshtein similarity match and earn partial points. Both the guesser and the artist earn
+                  score points, and signed-in players get those score points added to their account Points.
+                  <span className="block mt-2 font-semibold text-ink">Secret Saboteur</span>
+                  One player is secretly the saboteur and is revealed at the end.
+                  <span className="block mt-2 font-semibold text-ink">Spot the Bot</span>
+                  Vote on which drawing in each chain was made by a bot.
                   <span className="block mt-2 font-semibold text-ink">Animation</span>
                   Focused mode designed to build smooth frame-by-frame sequential artwork across passing books.
                 </span>

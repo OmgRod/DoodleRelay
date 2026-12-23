@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { levelProgress } from "@/lib/progression";
 import UserAvatar from "@/components/account/UserAvatar";
+import AffiliateCard from "@/components/account/AffiliateCard";
 import TwoFactorSettings from "@/components/account/TwoFactorSettings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -182,6 +183,8 @@ export default function AccountSettings() {
           </Button>
         </div>
       </div>
+
+      <AffiliateCard />
 
       <div className="rounded-xl border border-border bg-muted/40 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { Check, Coins, Crown, Lock, ShoppingBag, Sparkles, Star } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Check, Coins, Crown, Gift, Lock, ShoppingBag, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import TopNav from "@/components/TopNav";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
 import {
+  AFFILIATE_MAX,
+  AFFILIATE_REWARD,
   CATEGORY_LABELS,
   LEVEL_UNLOCKS,
   SHOP_ITEMS,
@@ -186,7 +188,8 @@ function ShopPage() {
           <div>
             <h1 className="font-display text-3xl font-bold text-ink">Points Shop</h1>
             <p className="mt-1 text-sm text-ink/55">
-              Earn XP and Points in matches. Levels unlock milestone perks; Points buy cosmetics.
+              Earn XP and Points in matches. Levels unlock milestone perks; Points buy cosmetics. Score
+              mode points also go straight to your account Points. Invite friends for free XP and Points!
             </p>
           </div>
           {user ? (
@@ -204,6 +207,17 @@ function ShopPage() {
             </Button>
           )}
         </div>
+
+        <Link
+          to="/account"
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-grape/30 bg-gradient-to-r from-grape/10 via-sunny/15 to-berry/10 px-4 py-3 text-xs font-semibold text-ink transition hover:border-grape/60"
+        >
+          <span className="flex items-center gap-2">
+            <Gift className="h-4 w-4 text-grape" />
+            Invite friends! You and each new friend get +{AFFILIATE_REWARD.xp} XP and +{AFFILIATE_REWARD.points} Points.
+          </span>
+          <span className="text-grape">Get your invite link · up to {AFFILIATE_MAX} friends →</span>
+        </Link>
 
         <div className="mt-5 rounded-2xl border border-ink/10 bg-white p-4">
           {user ? (
@@ -262,7 +276,8 @@ function ShopPage() {
             const owned = isItemOwned(item, xp, ownedIds);
             const canAfford = points >= item.price;
             const active = isEquipped(item);
-            const lockedByLevel = item.source === "level" && !owned;
+            const offSale = item.source === "level";
+            const lockedByLevel = offSale && !owned;
             return (
               <div key={item.id} className="flex flex-col rounded-2xl border border-ink/10 bg-white p-4">
                 <ItemPreview item={item} />
@@ -272,16 +287,16 @@ function ShopPage() {
                     <p className="text-xs text-ink/45">
                       {item.source === "default"
                         ? "Free default"
-                        : item.source === "level"
+                        : offSale
                           ? lockedByLevel
-                            ? `Unlocks at level ${item.level}`
-                            : `Level ${item.level} reward`
+                            ? `Off sale — unlocks at level ${item.level}`
+                            : `Off sale — level ${item.level} reward`
                           : `${item.price} Points`}
                     </p>
                   </div>
-                  {item.source === "level" && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-grape/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-grape">
-                      <Star className="h-3 w-3" /> Level
+                  {offSale && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-ink/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/55">
+                      <Lock className="h-3 w-3" /> Off sale
                     </span>
                   )}
                 </div>
@@ -289,6 +304,10 @@ function ShopPage() {
                 {active ? (
                   <Button type="button" size="sm" variant="outline" disabled className="rounded-full">
                     <Check className="mr-1.5 h-3.5 w-3.5" /> Equipped
+                  </Button>
+                ) : offSale && !owned ? (
+                  <Button type="button" size="sm" variant="outline" disabled className="rounded-full">
+                    <Lock className="mr-1.5 h-3.5 w-3.5" /> Off sale · Unlocks at level {item.level}
                   </Button>
                 ) : owned ? (
                   <Button

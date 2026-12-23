@@ -14,6 +14,8 @@ export const REWARD_RATES = {
 
 export const SOLO_STREAK_CAP = 10;
 export const SHOP_MAX_COUNTS = { prompts: 20, drawings: 60, promptIntact: 12, votes: 12 };
+export const AFFILIATE_MAX = 5;
+export const AFFILIATE_REWARD = { xp: 1000, points: 500 };
 
 /** XP needed to reach a level. Level 1 starts at 0 XP. */
 export function xpForLevel(level) {
@@ -224,7 +226,7 @@ export function frameClass(frameKey) {
   );
 }
 
-export function computeRewardBreakdown(counts, { dailyFirst = false, multiplier = 1, crowns = 0 } = {}) {
+export function computeRewardBreakdown(counts, { dailyFirst = false, multiplier = 1, crowns = 0, scorePoints = 0 } = {}) {
   const safe = (value, max) => Math.max(0, Math.min(max, Math.trunc(Number(value) || 0)));
   const rows = [];
   const add = (key, count = 1) => {
@@ -238,8 +240,14 @@ export function computeRewardBreakdown(counts, { dailyFirst = false, multiplier 
   add("prompt_intact", safe(counts?.promptIntact, SHOP_MAX_COUNTS.promptIntact));
   add("vote", safe(counts?.votes, SHOP_MAX_COUNTS.votes));
   if (dailyFirst) add("daily_first", 1);
+  const gamePoints = Math.max(0, Math.min(1000, Math.trunc(Number(scorePoints) || 0)));
+  if (gamePoints > 0) {
+    rows.push({ key: "score_points", count: gamePoints, xp: 0, points: gamePoints, label: "Score mode points" });
+  }
   let xp = rows.reduce((sum, row) => sum + row.xp, 0);
-  let points = Math.round(rows.reduce((sum, row) => sum + row.points, 0) * multiplier);
+  let points =
+    Math.round(rows.reduce((sum, row) => sum + (row.key === "score_points" ? 0 : row.points), 0) * multiplier) +
+    gamePoints;
   return { rows, xp, points, crowns: Math.max(0, Math.trunc(Number(crowns) || 0)) };
 }
 

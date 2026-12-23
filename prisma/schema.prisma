@@ -34,6 +34,8 @@ model User {
   equippedEmojis String  @default("default")
   equippedPromptPack String @default("default")
   emailMfaEnabled Boolean @default(false)
+  affiliateCode String?  @unique
+  signupIpHash  String?
   lastSeen      DateTime?
   role          String   @default("user")
   permissions   Json     @default("[]")
@@ -56,6 +58,26 @@ model User {
   actedNotifications Notification[] @relation("NotificationActor")
   unlocks       UserUnlock[]
   matchRewards  MatchReward[]
+  affiliateReferrals AffiliateReferral[] @relation("AffiliateReferrer")
+  affiliateReferredBy AffiliateReferral? @relation("AffiliateReferred")
+}
+
+model AffiliateReferral {
+  id             String    @id @default(cuid())
+  referrerId     String
+  referredUserId String    @unique
+  status         String    @default("pending") // "pending" | "rewarded" | "rejected"
+  reason         String?
+  xpAwarded      Int       @default(0)
+  pointsAwarded  Int       @default(0)
+  created_at     DateTime  @default(now())
+  rewarded_at    DateTime?
+
+  referrer       User      @relation("AffiliateReferrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referred       User      @relation("AffiliateReferred", fields: [referredUserId], references: [id], onDelete: Cascade)
+
+  @@index([referrerId, status])
+  @@index([created_at])
 }
 
 model UserUnlock {
