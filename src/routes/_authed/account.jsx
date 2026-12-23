@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Download, LogOut, ShieldCheck, Trash2, User, Settings } from "lucide-react";
+import { Download, Heart, LogOut, ShieldCheck, Trash2, User, Settings } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import TopNav from "@/components/TopNav";
 import StatsGrid from "@/components/account/StatsGrid";
 import DoodleTile from "@/components/account/DoodleTile";
+import StrokeBoard from "@/components/game/StrokeBoard";
 import AccountSettings from "@/components/account/AccountSettings";
 import { downloadDoodleSheet } from "@/lib/relay/exportDoodle";
 import { can } from "@/lib/permissions";
-import { listMyDoodles, deleteMyAccount } from "@/lib/server-fns";
+import { listMyDoodles, listMyLikedDoodles, deleteMyAccount } from "@/lib/server-fns";
 import { toast } from "sonner";
 
 const asItems = (page) => (Array.isArray(page) ? page : page?.items || []);
@@ -20,8 +21,12 @@ export const Route = createFileRoute("/_authed/account")({
   head: () => ({ meta: [{ title: "Your Account — Doodle Relay" }] }),
   loader: async () => {
     const result = await listMyDoodles({ data: { page: 1, pageSize: 24 } });
-    const [games] = await Promise.all([base44.entities.GameRecord.list("-created_date", 60)]);
+    const [games, likedResult] = await Promise.all([
+      base44.entities.GameRecord.list("-created_date", 60),
+      listMyLikedDoodles({ data: {} }).catch(() => ({ doodles: [] })),
+    ]);
     return {
+      liked: likedResult.doodles || [],
       doodles: result.doodles,
       total: result.total,
       page: result.page,
@@ -36,7 +41,7 @@ export const Route = createFileRoute("/_authed/account")({
 function AccountPage() {
   const initial = Route.useLoaderData();
   const { user, logout } = useAuth();
-  const [tab, setTab] = useState("doodles");
+  const [tab, setTab] = useState("settings");
   const [doodles, setDoodles] = useState(initial.doodles);
   const [total, setTotal] = useState(initial.total);
   const [page, setPageState] = useState(initial.page);
@@ -44,6 +49,7 @@ function AccountPage() {
   const [loadingPage, setLoadingPage] = useState(false);
   const pageSize = initial.pageSize || 24;
   const games = initial.games;
+  const liked = initial.liked || [];
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -151,7 +157,17 @@ function AccountPage() {
           Your account
         </h1>
 
-        <div className="mt-6 flex gap-2 border-b border-ink/10 pb-2">
+        <div className="mt-6 flex flex-wrap gap-2 border-b border-ink/10 pb-2">
+          <button
+            onClick={() => goToTab("settings")}
+            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+              tab === "settings"
+                ? "border-ink bg-ink text-paper"
+                : "border-transparent text-ink/60 hover:bg-ink/5"
+            }`}
+          >
+            <Settings className="h-3.5 w-3.5" /> Account settings
+          </button>
           <button
             onClick={() => goToTab("doodles")}
             className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
@@ -163,18 +179,20 @@ function AccountPage() {
             <User className="h-3.5 w-3.5" /> Your doodles
           </button>
           <button
-            onClick={() => goToTab("settings")}
+            onClick={() => goToTab("liked")}
             className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-              tab === "settings"
+              tab === "liked"
                 ? "border-ink bg-ink text-paper"
                 : "border-transparent text-ink/60 hover:bg-ink/5"
             }`}
           >
-            <Settings className="h-3.5 w-3.5" /> Account settings
+            <Heart className="h-3.5 w-3.5" /> Liked doodles
           </button>
         </div>
 
-        {tab === "doodles" ? (
+        {tab === "settings" && <AccountSettings />}
+
+        {tab === "doodles" && (
           <>
             <p className="mt-2 text-sm text-ink/55">
               Everything you have drawn while signed in, and nothing else.
@@ -270,8 +288,41 @@ function AccountPage() {
               </div>
             </div>
           </>
-        ) : (
-          <AccountSettings />
+        )}
+
+        {tab === "liked" && (
+          <div className="mt-6">
+            <p className="text-sm text-ink/55">Doodles you liked. This list is only visible to you.</p>
+            {liked.length === 0 ? (
+              <div className="mt-3 rounded-2xl border border-dashed border-ink/15 bg-white/60 px-5 py-10 text-center">
+                <p className="font-display text-base font-semibold text-ink">No liked doodles yet</p>
+                <p className="mt-1 text-sm text-ink/50">Tap the heart on a doodle to save it here.</p>
+              </div>
+            ) : (
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {liked.map((doodle) => (
+                  <div key={doodle.id} className="overflow-hidden rounded-2xl border border-ink/10 bg-white">
+                    <Link to="/doodle/$id" params={{ id: doodle.id }} className="block">
+                      <div className="relative aspect-[4/3] bg-[#FAFAFF]">
+                        <StrokeBoard strokes={doodle.strokes} ar={doodle.ar} />
+                      </div>
+                    </Link>
+                    <div className="p-2.5">
+                      <p className="truncate font-display text-sm font-semibold text-ink">
+                        {doodle.prompt || "Untitled"}
+                      </p>
+                      <p className="truncate text-[0.65rem] text-ink/40">
+                        {doodle.player_name ? `by ${doodle.player_name}` : "Doodle Relay"}
+                        {doodle.created_date
+                          ? ` · ${new Date(doodle.created_date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {tab === "doodles" && (

@@ -80,6 +80,9 @@ function DoodleReplayPage() {
     if (res.ok) {
       const data = await res.json();
       setLikes({ count: data.count || 0, liked: !!data.liked });
+    } else {
+      const data = await res.json().catch(() => ({}));
+      toast.error(data.error || "Could not update the like. Try again.");
     }
   };
 

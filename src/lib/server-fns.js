@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { PERMISSION_IDS, can, isAdmin, isOwner } from "@/lib/permissions";
+import { getPrisma } from "@/lib/prisma.server";
 
 const AR = 4 / 3;
 const ARCHIVE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -347,6 +348,55 @@ export const listMyDoodles = createServerFn({ method: "GET" })
       pageSize,
       hasMore: skip + items.length < Number(total),
     };
+  });
+
+const parseStrokes = (s) => {
+  if (typeof s !== "string") return s || [];
+  try { return JSON.parse(s); } catch { return []; }
+};
+
+/** The signed-in user's liked doodles, newest like first. Private to the user. */
+export const listMyLikedDoodles = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const me = context.user;
+    const db = await getPrisma();
+    const likes = await db.DoodleLike.findMany({
+      where: { userId: me.id },
+      orderBy: { created_at: "desc" },
+      take: 200,
+    });
+    const ids = likes.map((l) => l.doodleId);
+    if (!ids.length) return { doodles: [] };
+
+    const [doodles, showcases] = await Promise.all([
+      db.Doodle.findMany({ where: { id: { in: ids } } }),
+      db.ShowcaseDoodle.findMany({ where: { id: { in: ids } } }),
+    ]);
+    const byId = new Map(doodles.map((d) => [d.id, d]));
+    for (const s of showcases) if (!byId.has(s.id)) byId.set(s.id, s);
+    const admin = isAdmin(me);
+
+    const items = [];
+    for (const like of likes) {
+      const d = byId.get(like.doodleId);
+      if (!d || d.hidden) continue;
+      if (d.visibility === "private" && d.created_by_id !== me.id && !admin) continue;
+      items.push({
+        id: d.id,
+        created_by_id: d.created_by_id || null,
+        prompt: d.prompt,
+        guess: d.guess || null,
+        strokes: parseStrokes(d.strokes),
+        ar: d.ar || AR,
+        created_date: d.created_date,
+        room_code: d.room_code || null,
+        player_name: d.player_name || null,
+        visibility: d.visibility || "public",
+        liked_at: like.created_at,
+      });
+    }
+    return { doodles: items };
   });
 
 /** Deletes the signed-in user's account and everything they drew. */

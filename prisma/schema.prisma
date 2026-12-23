@@ -21,6 +21,7 @@ model User {
   isProfilePublic Boolean @default(true)
   showDoodles   Boolean  @default(true)
   showStats     Boolean  @default(true)
+  likesPublic   Boolean  @default(true)
   emailMfaEnabled Boolean @default(false)
   lastSeen      DateTime?
   role          String   @default("user")

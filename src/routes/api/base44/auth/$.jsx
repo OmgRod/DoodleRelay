@@ -204,6 +204,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               isProfilePublic: user.isProfilePublic ?? true,
               showDoodles: user.showDoodles ?? true,
               showStats: user.showStats ?? true,
+              likesPublic: user.likesPublic ?? true,
               hasPassword: !!user.passwordHash,
               linkedProviders: oauthAccounts.map((a) => a.provider),
               role: user.role,
@@ -324,7 +325,10 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           const doodleId = path.slice("doodle-likes-".length);
           const db = await getPrisma();
           const doodle = await db.Doodle.findUnique({ where: { id: doodleId } });
-          if (!doodle || (doodle.visibility === "private" && (!user || (user.id !== doodle.created_by_id && !isAdminAccount(user))))) {
+          if (!doodle) {
+            const showcase = await db.ShowcaseDoodle.findUnique({ where: { id: doodleId } });
+            if (!showcase) return errorResponse("Doodle not found", 404);
+          } else if (doodle.visibility === "private" && (!user || (user.id !== doodle.created_by_id && !isAdminAccount(user)))) {
             return errorResponse("Doodle not found", 404);
           }
           const likes = await db.DoodleLike.findMany({ where: { doodleId } });
@@ -955,7 +959,14 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (typeof body.isProfilePublic === "boolean") data.isProfilePublic = body.isProfilePublic;
           if (typeof body.showDoodles === "boolean") data.showDoodles = body.showDoodles;
           if (typeof body.showStats === "boolean") data.showStats = body.showStats;
+          if (typeof body.likesPublic === "boolean") data.likesPublic = body.likesPublic;
           const updated = await db.User.update({ where: { id: user.id }, data });
+          if (data.likesPublic === false) {
+            // Likes are private now: remove the like notifications this user caused.
+            await db.notification
+              .deleteMany({ where: { actorId: user.id, type: "like" } })
+              .catch(() => {});
+          }
           return json({ ok: true, user: { id: updated.id, full_name: updated.full_name, bio: updated.bio, profileImage: updated.profileImage } });
         }
 
@@ -1041,8 +1052,15 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (!user) return errorResponse("Unauthorized", 401);
           const doodleId = String(body.doodleId || "");
           if (!doodleId) return errorResponse("Missing doodleId");
-          const doodle = await db.Doodle.findUnique({ where: { id: doodleId } });
-          if (!doodle || doodle.hidden || doodle.visibility === "private") {
+          let doodle = await db.Doodle.findUnique({ where: { id: doodleId } });
+          if (!doodle) {
+            // The replay page also shows showcase doodles; allow likes on those too.
+            const showcase = await db.ShowcaseDoodle.findUnique({ where: { id: doodleId } });
+            if (!showcase) return errorResponse("Doodle not found", 404);
+            doodle = showcase;
+          }
+          const isOwner = doodle.created_by_id && doodle.created_by_id === user.id;
+          if (doodle.hidden || (doodle.visibility === "private" && !isOwner && !isAdminAccount(user))) {
             return errorResponse("Doodle not found", 404);
           }
           const existing = await db.DoodleLike.findUnique({
@@ -1051,16 +1069,25 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (existing) {
             await db.DoodleLike.delete({ where: { id: existing.id } });
             if (doodle.created_by_id) {
-              await db.notification
-                .deleteMany({ where: { userId: doodle.created_by_id, actorId: user.id, type: "like", refId: doodleId } })
-                .catch(() => {});
+              try {
+                await db.notification.deleteMany({
+                  where: { userId: doodle.created_by_id, actorId: user.id, type: "like", refId: doodleId },
+                });
+              } catch (err) {
+                console.warn("[like] notification cleanup failed:", err?.message);
+              }
             }
           } else {
             await db.DoodleLike.create({ data: { doodleId, userId: user.id } });
-            if (doodle.created_by_id && doodle.created_by_id !== user.id) {
-              await db.notification
-                .create({ data: { userId: doodle.created_by_id, actorId: user.id, type: "like", refId: doodleId } })
-                .catch(() => {});
+            // Only notify the creator when the liker keeps their likes public.
+            if (doodle.created_by_id && !isOwner && user.likesPublic !== false) {
+              try {
+                await db.notification.create({
+                  data: { userId: doodle.created_by_id, actorId: user.id, type: "like", refId: doodleId },
+                });
+              } catch (err) {
+                console.warn("[like] notification create failed:", err?.message);
+              }
             }
           }
           const count = await db.DoodleLike.count({ where: { doodleId } });

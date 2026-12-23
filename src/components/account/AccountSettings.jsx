@@ -30,6 +30,7 @@ export default function AccountSettings() {
   const [isProfilePublic, setIsProfilePublic] = useState(user?.isProfilePublic ?? true);
   const [showDoodles, setShowDoodles] = useState(user?.showDoodles ?? true);
   const [showStats, setShowStats] = useState(user?.showStats ?? true);
+  const [likesPublic, setLikesPublic] = useState(user?.likesPublic ?? true);
 
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -107,6 +108,7 @@ export default function AccountSettings() {
           isProfilePublic,
           showDoodles,
           showStats,
+          likesPublic,
         }),
       });
       const data = await res.json();
@@ -291,6 +293,17 @@ export default function AccountSettings() {
           <div className="flex items-center justify-between gap-4">
             <Label htmlFor="privacy-stats" className="cursor-pointer font-normal">Show my game stats on my public profile</Label>
             <Switch id="privacy-stats" checked={showStats} onCheckedChange={setShowStats} />
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <Label htmlFor="privacy-likes" className="cursor-pointer font-normal">
+                Tell doodle creators when I like their doodle
+              </Label>
+              <p className="text-[0.65rem] text-muted-foreground">
+                When off, your likes are private: no notification is sent to the creator.
+              </p>
+            </div>
+            <Switch id="privacy-likes" checked={likesPublic} onCheckedChange={setLikesPublic} />
           </div>
         </div>
 
