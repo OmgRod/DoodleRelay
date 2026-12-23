@@ -43,6 +43,13 @@ function isAdminAccount(user) {
   return Boolean(user) && (user.role === "admin" || isOwnerEmail(user.email));
 }
 
+// Profile visibility: "public", "friends" (mutual follows), or "private".
+function profileVisibilityOf(user) {
+  const value = user?.profileVisibility;
+  if (value === "public" || value === "friends" || value === "private") return value;
+  return user?.isProfilePublic === false ? "private" : "public";
+}
+
 // Helper: extract bearer token from request
 function bearerToken(request) {
   const auth = request.headers.get("authorization") || "";
@@ -202,6 +209,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               bio: user.bio || "",
               profileImage: user.profileImage || "",
               isProfilePublic: user.isProfilePublic ?? true,
+              profileVisibility: profileVisibilityOf(user),
               showDoodles: user.showDoodles ?? true,
               showStats: user.showStats ?? true,
               likesPublic: user.likesPublic ?? true,
@@ -338,23 +346,83 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           });
         }
 
+        if (path.startsWith("search-users")) {
+          const url = new URL(request.url);
+          const q = (url.searchParams.get("q") || "").trim();
+          if (!q) return json({ users: [] });
+          const db = await getPrisma();
+          const users = await db.User.findMany({
+            where: {
+              full_name: { contains: q, mode: "insensitive" },
+              role: { not: "banned" },
+            },
+            select: {
+              id: true,
+              full_name: true,
+              profileImage: true,
+              isProfilePublic: true,
+              profileVisibility: true,
+              lastSeen: true,
+            },
+            orderBy: { full_name: "asc" },
+            take: 20,
+          });
+          const now = Date.now();
+          return json({
+            users: users.map((u) => ({
+              id: u.id,
+              full_name: u.full_name || "Player",
+              profileImage: u.profileImage || "",
+              profileVisibility: profileVisibilityOf(u),
+              isOnline: !!(u.lastSeen && now - new Date(u.lastSeen).getTime() < 90_000),
+            })),
+          });
+        }
+
         if (path.startsWith("profile-")) {
           const targetId = path.slice("profile-".length);
           if (!targetId) return errorResponse("Missing user id", 400);
           const db = await getPrisma();
           const target = await db.User.findUnique({ where: { id: targetId } });
           if (!target) return errorResponse("Profile not found", 404);
-          if (!target.isProfilePublic && user?.id !== target.id) {
+          const isOwnProfile = !!user && user.id === target.id;
+          const isAdmin = isAdminAccount(user);
+          let isFollowing = false;
+          let isFollowedBy = false;
+          let isFriend = false;
+          if (user && user.id !== target.id) {
+            const [f1, f2] = await Promise.all([
+              db.Follow.findUnique({ where: { followerId_followingId: { followerId: user.id, followingId: target.id } } }),
+              db.Follow.findUnique({ where: { followerId_followingId: { followerId: target.id, followingId: user.id } } }),
+            ]);
+            isFollowing = !!f1;
+            isFollowedBy = !!f2;
+            isFriend = !!(f1 && f2);
+          }
+          const visibility = profileVisibilityOf(target);
+          const canView = isOwnProfile || isAdmin || visibility === "public" || (visibility === "friends" && isFriend);
+          if (!canView) {
+            const isOnline = !!(target.lastSeen && Date.now() - new Date(target.lastSeen).getTime() < 90_000);
             return json({
               profile: {
                 id: target.id,
                 full_name: target.full_name || "Player",
-                isProfilePublic: false,
+                profileImage: target.profileImage || "",
+                created_date: target.created_date,
+                isProfilePublic: visibility === "public",
+                profileVisibility: visibility,
+                canView: false,
+                isOnline,
+                isFollowing,
+                isFollowedBy,
+                isFriend,
+                doodles: [],
+                gamesCount: 0,
+                roundsCount: 0,
               },
             });
           }
-          const isOwnProfile = !!user && user.id === target.id;
-          const canSeeAll = isOwnProfile || user?.role === "admin";
+          const canSeeAll = isOwnProfile || isAdmin;
           const doodleWhere = { created_by_id: target.id };
           if (!canSeeAll) {
             doodleWhere.visibility = "public";
@@ -381,18 +449,6 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             strokes: typeof d.strokes === "string" ? (() => { try { return JSON.parse(d.strokes); } catch { return []; } })() : d.strokes,
           }));
           const isOnline = !!(target.lastSeen && Date.now() - new Date(target.lastSeen).getTime() < 90_000);
-          let isFollowing = false;
-          let isFollowedBy = false;
-          let isFriend = false;
-          if (user && user.id !== target.id) {
-            const [f1, f2] = await Promise.all([
-              db.Follow.findUnique({ where: { followerId_followingId: { followerId: user.id, followingId: target.id } } }),
-              db.Follow.findUnique({ where: { followerId_followingId: { followerId: target.id, followingId: user.id } } }),
-            ]);
-            isFollowing = !!f1;
-            isFollowedBy = !!f2;
-            isFriend = !!(f1 && f2);
-          }
           return json({
             profile: {
               id: target.id,
@@ -400,7 +456,9 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               bio: target.bio || "",
               profileImage: target.profileImage || "",
               created_date: target.created_date,
-              isProfilePublic: target.isProfilePublic ?? true,
+              isProfilePublic: visibility === "public",
+              profileVisibility: visibility,
+              canView: true,
               showDoodles: target.showDoodles ?? true,
               showStats: target.showStats ?? true,
               isOnline,
@@ -956,7 +1014,13 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (typeof body.full_name === "string") data.full_name = body.full_name.trim().slice(0, 60);
           if (typeof body.bio === "string") data.bio = body.bio.trim().slice(0, 300);
           if (typeof body.profileImage === "string") data.profileImage = body.profileImage.slice(0, 100000);
-          if (typeof body.isProfilePublic === "boolean") data.isProfilePublic = body.isProfilePublic;
+          if (typeof body.profileVisibility === "string" && ["public", "friends", "private"].includes(body.profileVisibility)) {
+            data.profileVisibility = body.profileVisibility;
+            data.isProfilePublic = body.profileVisibility === "public";
+          } else if (typeof body.isProfilePublic === "boolean") {
+            data.isProfilePublic = body.isProfilePublic;
+            data.profileVisibility = body.isProfilePublic ? "public" : "private";
+          }
           if (typeof body.showDoodles === "boolean") data.showDoodles = body.showDoodles;
           if (typeof body.showStats === "boolean") data.showStats = body.showStats;
           if (typeof body.likesPublic === "boolean") data.likesPublic = body.likesPublic;

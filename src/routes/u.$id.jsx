@@ -180,9 +180,12 @@ function PublicProfilePage() {
                 )}
               </div>
 
-              {!profile.isProfilePublic ? (
+              {profile.canView === false ? (
                 <div className="mt-6 flex items-center gap-2 rounded-xl bg-ink/[0.04] p-4 text-sm text-ink/65">
-                  <Lock className="h-4 w-4" /> This profile is private.
+                  <Lock className="h-4 w-4" />
+                  {profile.profileVisibility === "friends"
+                    ? "This profile is visible to friends only. Follow each other to see it."
+                    : "This profile is private."}
                 </div>
               ) : (
                 profile.showStats && (
@@ -200,7 +203,7 @@ function PublicProfilePage() {
               )}
             </div>
 
-            {profile.isProfilePublic && profile.showDoodles && (
+            {profile.canView !== false && profile.showDoodles && (
               <div>
                 <h2 className="font-display text-lg font-semibold text-ink">Doodles</h2>
                 {!profile.doodles?.length ? (

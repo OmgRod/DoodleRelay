@@ -19,6 +19,7 @@ model User {
   bio           String?
   profileImage  String?
   isProfilePublic Boolean @default(true)
+  profileVisibility String @default("public") // "public" | "friends" | "private"
   showDoodles   Boolean  @default(true)
   showStats     Boolean  @default(true)
   likesPublic   Boolean  @default(true)

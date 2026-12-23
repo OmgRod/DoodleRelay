@@ -24,21 +24,9 @@ export default function GameShell({ code, state, send, phase, children }) {
   return (
     <div className="dot-grid flex h-[100dvh] flex-col overflow-hidden bg-background">
       <header className="flex shrink-0 items-center gap-2 border-b border-ink/10 bg-white/85 px-2.5 py-2 backdrop-blur sm:gap-3 sm:px-5">
-        <Link to="/" aria-label="Doodle Relay home" className="flex items-center gap-2">
-          <span className="grid h-8 w-8 place-items-center rounded-xl bg-ink">
-            <svg
-              viewBox="0 0 24 24"
-              className="h-4 w-4"
-              fill="none"
-              stroke="#FFCE48"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M4 16c3-6 5 4 8-2s5 2 8-4" />
-            </svg>
-          </span>
-          <span className="hidden font-display text-base font-semibold tracking-tight text-ink sm:inline">
+        <Link to="/" aria-label="Doodle Relay home" className="flex items-center gap-2.5">
+          <img src="/favicon.png" alt="Doodle Relay" className="h-8 w-8 rounded-lg object-cover" />
+          <span className="hidden font-display text-base font-bold text-ink sm:inline">
             Doodle Relay
           </span>
         </Link>

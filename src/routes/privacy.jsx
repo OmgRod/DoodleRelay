@@ -37,8 +37,9 @@ function PrivacyPage() {
           <section className="space-y-2">
             <h2 className="font-semibold text-ink">3. Privacy Controls &amp; Deletion</h2>
             <p>
-              You can make your profile private, hide your doodles or stats, and choose who can see each doodle
-              (Public, Unlisted, or Private) at any time from your Account Settings page.
+              You can set your profile to Public, Friends only (players who follow each other), or Private, hide your
+              doodles or stats, and choose who can see each doodle (Public, Unlisted, or Private) at any time from
+              your Account Settings page.
             </p>
             <p>
               You can also turn off like notifications. When this is off, your likes are private: liking a doodle

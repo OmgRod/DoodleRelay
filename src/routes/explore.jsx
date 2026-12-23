@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Heart, Search } from "lucide-react";
 import TopNav from "@/components/TopNav";
+import UserAvatar from "@/components/account/UserAvatar";
 import { useAuth } from "@/lib/AuthContext";
 import StrokeBoard from "@/components/game/StrokeBoard";
 import { Input } from "@/components/ui/input";
@@ -36,7 +37,11 @@ function DoodleSkeletonGrid() {
 
 function ExplorePage() {
   const { user } = useAuth();
+  const [tab, setTab] = useState("doodles");
   const [query, setQuery] = useState("");
+  const [userQuery, setUserQuery] = useState("");
+  const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
   const [doodles, setDoodles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -74,6 +79,33 @@ function ExplorePage() {
     rapidCountRef.current = 0;
     fetchBatch("", 0, false);
   }, [fetchBatch]);
+
+  useEffect(() => {
+    if (tab !== "users") return undefined;
+    const q = userQuery.trim();
+    if (!q) {
+      setUsers([]);
+      setUsersLoading(false);
+      return undefined;
+    }
+    let alive = true;
+    setUsersLoading(true);
+    const timerId = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/base44/auth/search-users?q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        if (alive) setUsers(data.users || []);
+      } catch {
+        if (alive) setUsers([]);
+      } finally {
+        if (alive) setUsersLoading(false);
+      }
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timerId);
+    };
+  }, [tab, userQuery]);
 
   useEffect(() => {
     if (!hasMore || loading || loadingMore) return undefined;
@@ -132,29 +164,104 @@ function ExplorePage() {
             <h1 className="font-display text-2xl font-bold text-ink">Explore Doodles</h1>
             <p className="text-sm text-ink/55">Search drawings by prompt or player, like them, and watch replays.</p>
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              rapidCountRef.current = 0;
-              fetchBatch(query, 0, false);
-            }}
-            className="relative w-full sm:w-72"
-          >
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/40" />
-            <Input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                rapidCountRef.current = 0;
-                fetchBatch(e.target.value, 0, false);
-              }}
-              placeholder="Search prompts or players…"
-              className="pl-9"
-            />
-          </form>
+          <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <div className="inline-flex shrink-0 rounded-full border border-ink/15 bg-white p-1">
+              <button
+                type="button"
+                onClick={() => setTab("doodles")}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  tab === "doodles" ? "bg-ink text-paper" : "text-ink/60 hover:text-ink"
+                }`}
+              >
+                Doodles
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("users")}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  tab === "users" ? "bg-ink text-paper" : "text-ink/60 hover:text-ink"
+                }`}
+              >
+                Players
+              </button>
+            </div>
+            {tab === "doodles" ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  rapidCountRef.current = 0;
+                  fetchBatch(query, 0, false);
+                }}
+                className="relative w-full sm:w-72"
+              >
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/40" />
+                <Input
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    rapidCountRef.current = 0;
+                    fetchBatch(e.target.value, 0, false);
+                  }}
+                  placeholder="Search prompts or players…"
+                  className="pl-9"
+                />
+              </form>
+            ) : (
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/40" />
+                <Input
+                  value={userQuery}
+                  onChange={(e) => setUserQuery(e.target.value)}
+                  placeholder="Search players by name…"
+                  className="pl-9"
+                />
+              </div>
+            )}
+          </div>
         </div>
 
-        {loading ? (
+        {tab === "users" ? (
+          !userQuery.trim() ? (
+            <p className="mt-8 text-sm text-ink/55">Type a player&apos;s name to find them.</p>
+          ) : usersLoading ? (
+            <DoodleSkeletonGrid />
+          ) : users.length === 0 ? (
+            <p className="mt-8 text-sm text-ink/55">No players found.</p>
+          ) : (
+            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {users.map((u) => (
+                <Link
+                  key={u.id}
+                  to="/u/$id"
+                  params={{ id: u.id }}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-ink/10 bg-white p-4 transition hover:border-ink/30"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="relative shrink-0">
+                      <UserAvatar profileImage={u.profileImage} name={u.full_name} size={10} className="h-10 w-10" />
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${
+                          u.isOnline ? "bg-emerald-500" : "bg-ink/20"
+                        }`}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-ink">{u.full_name}</div>
+                      <div className="text-xs text-ink/50">{u.isOnline ? "Online" : "Offline"}</div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-ink/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink/50">
+                    {u.profileVisibility === "private"
+                      ? "Private"
+                      : u.profileVisibility === "friends"
+                        ? "Friends only"
+                        : "Public"}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )
+        ) : loading ? (
           <DoodleSkeletonGrid />
         ) : doodles.length === 0 ? (
           <p className="mt-8 text-sm text-ink/55">No doodles found.</p>

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { hasProfanity } from "@/lib/profanity";
 
 function authHeaders() {
@@ -27,7 +28,9 @@ export default function AccountSettings() {
   const [fullName, setFullName] = useState(user?.full_name || "");
   const [bio, setBio] = useState(user?.bio || "");
   const [profileImage, setProfileImage] = useState(user?.profileImage || "");
-  const [isProfilePublic, setIsProfilePublic] = useState(user?.isProfilePublic ?? true);
+  const [profileVisibility, setProfileVisibility] = useState(
+    user?.profileVisibility ?? (user?.isProfilePublic === false ? "private" : "public"),
+  );
   const [showDoodles, setShowDoodles] = useState(user?.showDoodles ?? true);
   const [showStats, setShowStats] = useState(user?.showStats ?? true);
   const [likesPublic, setLikesPublic] = useState(user?.likesPublic ?? true);
@@ -105,7 +108,7 @@ export default function AccountSettings() {
           full_name: fullName,
           bio,
           profileImage,
-          isProfilePublic,
+          profileVisibility,
           showDoodles,
           showStats,
           likesPublic,
@@ -283,8 +286,24 @@ export default function AccountSettings() {
             <Shield className="h-3.5 w-3.5" /> Profile Privacy
           </div>
           <div className="flex items-center justify-between gap-4">
-            <Label htmlFor="privacy-public" className="cursor-pointer font-normal">Make my profile public</Label>
-            <Switch id="privacy-public" checked={isProfilePublic} onCheckedChange={setIsProfilePublic} />
+            <div>
+              <Label htmlFor="privacy-visibility" className="cursor-pointer font-normal">
+                Who can see my profile?
+              </Label>
+              <p className="text-[0.65rem] text-muted-foreground">
+                Public: everyone. Friends only: players who follow each other. Private: only you.
+              </p>
+            </div>
+            <Select value={profileVisibility} onValueChange={setProfileVisibility}>
+              <SelectTrigger id="privacy-visibility" className="w-36 shrink-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="public">Public</SelectItem>
+                <SelectItem value="friends">Friends only</SelectItem>
+                <SelectItem value="private">Private</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div className="flex items-center justify-between gap-4">
             <Label htmlFor="privacy-doodles" className="cursor-pointer font-normal">Show my doodles on my public profile</Label>
