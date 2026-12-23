@@ -4,6 +4,7 @@ import { createClientFromRequest } from "@base44/sdk";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { hasProfanity } from "@/lib/profanity";
 
 const JWT_SECRET = process.env.JWT_SECRET || "doodlerelay-local-secret-change-in-production";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -478,7 +479,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
               dbUser = await db.User.create({
                 data: {
                   email,
-                  full_name: fullName,
+                  full_name: hasProfanity(fullName) ? "Player" : fullName,
                   permissions: "[]",
                   role: "user",
                 },
@@ -526,11 +527,12 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           if (existing) return errorResponse("Email already registered", 409);
 
           const passwordHash = await bcrypt.hash(password, 12);
+          const rawName = email.split("@")[0];
           const user = await db.User.create({
             data: {
               email,
               passwordHash,
-              full_name: email.split("@")[0],
+              full_name: hasProfanity(rawName) ? "Player" : rawName,
               permissions: "[]",
               role: "user",
             },
@@ -584,10 +586,11 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
 
           let user = await db.User.findUnique({ where: { email } });
           if (!user) {
+            const rawName = email.split("@")[0];
             user = await db.User.create({
               data: {
                 email,
-                full_name: email.split("@")[0],
+                full_name: hasProfanity(rawName) ? "Player" : rawName,
                 permissions: "[]",
                 role: "user",
               },
@@ -624,6 +627,12 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
         if (path === "update-profile") {
           const user = await getSessionUser(request);
           if (!user) return errorResponse("Unauthorized", 401);
+          if (
+            (typeof body.full_name === "string" && hasProfanity(body.full_name)) ||
+            (typeof body.bio === "string" && hasProfanity(body.bio))
+          ) {
+            return errorResponse("Please keep your name and bio clean — remove offensive words.");
+          }
           const data = {};
           if (typeof body.full_name === "string") data.full_name = body.full_name.trim().slice(0, 60);
           if (typeof body.bio === "string") data.bio = body.bio.trim().slice(0, 300);
@@ -677,6 +686,9 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           const reason = String(body.reason || "").trim().slice(0, 300);
           if (!["doodle", "user"].includes(targetType) || !targetId || !reason) {
             return errorResponse("Invalid report");
+          }
+          if (hasProfanity(reason)) {
+            return errorResponse("Please keep your report clean — remove offensive words.");
           }
           const report = await db.Report.create({
             data: { targetType, targetId, reason, reporterId: user.id },

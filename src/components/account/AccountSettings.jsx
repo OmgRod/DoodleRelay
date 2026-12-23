@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { hasProfanity } from "@/lib/profanity";
 
 function authHeaders() {
   const token =
@@ -89,6 +90,10 @@ export default function AccountSettings() {
 
   const saveProfile = async (e) => {
     e.preventDefault();
+    if (hasProfanity(fullName) || hasProfanity(bio)) {
+      toast.error("Please keep your name and bio clean — remove offensive words.");
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch("/api/base44/auth/update-profile", {

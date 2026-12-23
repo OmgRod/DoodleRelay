@@ -99,6 +99,14 @@ export default function useRoom(code) {
       } else if (msg.type === "assignment") {
         setAssignment(msg.assignment ?? null);
       } else if (msg.type === "error") {
+        if (msg.code === "room_not_found") {
+          alive = false;
+          roomRef.current = null;
+          setState(null);
+          setStatus("not_found");
+          room.close();
+          return;
+        }
         setError(msg.message || "Something went wrong.");
       }
     });

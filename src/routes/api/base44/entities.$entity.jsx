@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getPrisma } from "@/lib/prisma.server";
 import { createClientFromRequest } from "@base44/sdk";
+import { maskProfanity } from "@/lib/profanity";
 
 const ALLOWED_ENTITIES = ["User", "GameRecord", "Doodle", "DoodleCache", "ShowcaseDoodle"];
 const JSON_FIELDS = {
@@ -15,6 +16,21 @@ function toJsonFields(data, fields) {
   const out = { ...data };
   for (const f of fields) {
     if (out[f] !== undefined && typeof out[f] !== "string") out[f] = JSON.stringify(out[f]);
+  }
+  return out;
+}
+
+const MASK_FIELDS = {
+  ShowcaseDoodle: ["prompt", "guess"],
+  Doodle: ["prompt", "player_name"],
+  User: ["full_name", "bio"],
+  GameRecord: ["player_name"],
+};
+
+function maskEntityData(entity, data) {
+  const out = { ...data };
+  for (const field of MASK_FIELDS[entity] || []) {
+    if (typeof out[field] === "string") out[field] = maskProfanity(out[field]);
   }
   return out;
 }
@@ -100,7 +116,7 @@ export const Route = createFileRoute("/api/base44/entities/$entity")({
         if (!model) return errorResponse("Entity not found", 404);
 
         const body = await request.json().catch(() => ({}));
-        const data = toJsonFields(body, JSON_FIELDS[entity] || []);
+        const data = maskEntityData(entity, toJsonFields(body, JSON_FIELDS[entity] || []));
         if ((entity === "Doodle" || entity === "GameRecord" || entity === "ShowcaseDoodle") && !data.created_by_id) {
           const auth = request.headers.get("authorization") || "";
           const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
@@ -123,7 +139,7 @@ export const Route = createFileRoute("/api/base44/entities/$entity")({
         const url = new URL(request.url);
         const id = url.searchParams.get("id") || url.pathname.split("/").pop();
         const body = await request.json().catch(() => ({}));
-        const data = toJsonFields(body, JSON_FIELDS[entity] || []);
+        const data = maskEntityData(entity, toJsonFields(body, JSON_FIELDS[entity] || []));
         const item = await model.update({ where: { id }, data });
         return json(fromJsonFields(item, JSON_FIELDS[entity] || []));
       },

@@ -11,6 +11,7 @@ import StrokeBoard from "@/components/game/StrokeBoard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { hasProfanity } from "@/lib/profanity";
 
 export const Route = createFileRoute("/_authed/admin/showcase")({
   ssr: false,
@@ -74,6 +75,10 @@ function AdminShowcasePage() {
     e.preventDefault();
     if (!prompt.trim() || !guess.trim() || !strokes.length) {
       toast.error("Add a prompt, a guess, and draw something first.");
+      return;
+    }
+    if (hasProfanity(prompt) || hasProfanity(guess)) {
+      toast.error("Please keep the prompt and guess clean — remove offensive words.");
       return;
     }
     setSaving(true);

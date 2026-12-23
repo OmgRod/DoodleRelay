@@ -4,16 +4,23 @@ import GameStage from "./GameStage";
 import StageBar from "./StageBar";
 import StrokeBoard from "./StrokeBoard";
 import WaitingPanel from "./WaitingPanel";
+import { hasProfanity } from "@/lib/profanity";
 
 export default function GuessPhase({ state, assignment, send }) {
   const [text, setText] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
   const done = !!assignment?.done || submitted;
 
   const submit = (event) => {
     event.preventDefault();
     const clean = text.replace(/\s+/g, " ").trim();
     if (!clean) return;
+    if (hasProfanity(clean)) {
+      setError("Please keep it clean — remove offensive words.");
+      return;
+    }
+    setError("");
     setSubmitted(true);
     send({ type: "submit_guess", text: clean, turn: state.turn });
   };
@@ -40,12 +47,16 @@ export default function GuessPhase({ state, assignment, send }) {
         </p>
         <input
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            if (error) setError("");
+          }}
           maxLength={80}
           placeholder="It's obviously a…"
           aria-label="Your guess"
           className="w-full rounded-xl border border-ink/15 bg-white px-3 py-2.5 font-display text-base text-ink outline-none focus:border-ink/40 sm:mt-1.5"
         />
+        {error && <p className="mt-1.5 text-xs font-medium text-berry">{error}</p>}
         <p className="mt-1.5 hidden text-xs text-ink/45 sm:block">
           Best guess wins — nonsense is allowed.
         </p>

@@ -6,16 +6,23 @@ import PromptArt from "./PromptArt";
 import StageBar from "./StageBar";
 import WaitingPanel from "./WaitingPanel";
 import { randomSuggestion } from "@/lib/relay/prompts";
+import { hasProfanity } from "@/lib/profanity";
 
 export default function PromptPhase({ state, assignment, send }) {
   const [text, setText] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
   const done = !!assignment?.done || submitted;
 
   const submit = (event) => {
     event.preventDefault();
     const clean = text.replace(/\s+/g, " ").trim();
     if (!clean) return;
+    if (hasProfanity(clean)) {
+      setError("Please keep it clean — remove offensive words.");
+      return;
+    }
+    setError("");
     setSubmitted(true);
     send({ type: "prompt", text: clean });
   };
@@ -60,16 +67,23 @@ export default function PromptPhase({ state, assignment, send }) {
               </p>
               <input
                 value={text}
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  if (error) setError("");
+                }}
                 maxLength={80}
                 placeholder="A penguin on a skateboard"
                 aria-label="Your prompt"
                 className="mt-3 w-full rounded-2xl border border-ink/15 bg-white px-4 py-3.5 font-display text-lg text-ink outline-none focus:border-ink/40"
               />
+              {error && <p className="mt-2 text-xs font-medium text-berry">{error}</p>}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={() => setText(randomSuggestion(text))}
+                  onClick={() => {
+                    setText(randomSuggestion(text));
+                    if (error) setError("");
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 px-3 py-2 text-xs font-semibold text-ink/70 transition hover:border-ink/40 hover:text-ink"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Surprise me

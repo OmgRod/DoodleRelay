@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, Link, useRouter, useSearch } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Download, LogOut, ShieldCheck, Trash2, User, Settings } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -10,7 +10,7 @@ import DoodleTile from "@/components/account/DoodleTile";
 import AccountSettings from "@/components/account/AccountSettings";
 import { downloadDoodleSheet } from "@/lib/relay/exportDoodle";
 import { can } from "@/lib/permissions";
-import { listMyDoodles, deleteDoodle, deleteMyAccount } from "@/lib/server-fns";
+import { listMyDoodles, deleteMyAccount } from "@/lib/server-fns";
 import { toast } from "sonner";
 
 const asItems = (page) => (Array.isArray(page) ? page : page?.items || []);
@@ -18,19 +18,8 @@ const asItems = (page) => (Array.isArray(page) ? page : page?.items || []);
 export const Route = createFileRoute("/_authed/account")({
   ssr: false,
   head: () => ({ meta: [{ title: "Your account — Doodle Relay" }] }),
-  loader: async ({ context }) => {
-    let page = 1;
-    let pageSize = 24;
-    try {
-      const url = context.request?.url ? new URL(context.request.url) : null;
-      if (url) {
-        page = Number(url.searchParams.get("page")) || 1;
-        pageSize = Number(url.searchParams.get("pageSize")) || 24;
-      }
-    } catch {
-      // context.request unavailable in browser loaders; fall back to defaults
-    }
-    const result = await listMyDoodles({ data: { page, pageSize } });
+  loader: async () => {
+    const result = await listMyDoodles({ data: { page: 1, pageSize: 24 } });
     const [games] = await Promise.all([base44.entities.GameRecord.list("-created_date", 60)]);
     return {
       doodles: result.doodles,
@@ -45,15 +34,20 @@ export const Route = createFileRoute("/_authed/account")({
 });
 
 function AccountPage() {
-  const { doodles, total, page, pageSize, hasMore, games } = Route.useLoaderData();
+  const initial = Route.useLoaderData();
   const { user, logout } = useAuth();
-  const router = useRouter();
-  const search = useSearch({ strict: false });
-  const [tab, setTab] = useState(search?.tab || "doodles");
+  const [tab, setTab] = useState("doodles");
+  const [doodles, setDoodles] = useState(initial.doodles);
+  const [total, setTotal] = useState(initial.total);
+  const [page, setPageState] = useState(initial.page);
+  const [hasMore, setHasMore] = useState(initial.hasMore);
+  const [loadingPage, setLoadingPage] = useState(false);
+  const pageSize = initial.pageSize || 24;
+  const games = initial.games;
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
-  const deleteDoodleFn = useServerFn(deleteDoodle);
+  const listDoodlesFn = useServerFn(listMyDoodles);
   const deleteAccountFn = useServerFn(deleteMyAccount);
 
   const rounds = games.reduce((sum, game) => sum + (Number(game.rounds) || 0), 0);
@@ -70,9 +64,26 @@ function AccountPage() {
   const from = totalCount === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, totalCount);
 
-  const deleteOne = async (doodleId) => {
-    const result = await deleteDoodleFn({ data: { doodleId } }).catch(() => null);
-    if (result?.ok) await router.invalidate();
+  const fetchDoodles = async (nextPage) => {
+    setLoadingPage(true);
+    let result = await listDoodlesFn({ data: { page: nextPage, pageSize } }).catch(() => null);
+    if (result && result.doodles.length === 0 && result.page > 1) {
+      const prev = await listDoodlesFn({ data: { page: result.page - 1, pageSize } }).catch(() => null);
+      if (prev) result = prev;
+    }
+    setLoadingPage(false);
+    if (!result) return;
+    setDoodles(result.doodles);
+    setTotal(result.total);
+    setPageState(result.page);
+    setHasMore(result.hasMore);
+  };
+
+  const setPage = (next) => {
+    if (loadingPage) return;
+    const clamped = Math.min(totalPages, Math.max(1, next));
+    if (clamped === page) return;
+    fetchDoodles(clamped);
   };
 
   const removeAll = async () => {
@@ -84,7 +95,7 @@ function AccountPage() {
     ]);
     setBusy(false);
     setConfirming(false);
-    await router.invalidate();
+    await fetchDoodles(1);
   };
 
   const deleteAccount = async () => {
@@ -106,21 +117,8 @@ function AccountPage() {
     }
   };
 
-  const updateSearch = (patch) => {
-    router.navigate({
-      to: ".",
-      search: (prev) => ({ ...prev, ...patch }),
-    });
-  };
-
-  const setPage = (next) => {
-    const clamped = Math.min(totalPages, Math.max(1, next));
-    updateSearch({ page: clamped });
-  };
-
   const goToTab = (next) => {
     setTab(next);
-    updateSearch({ tab: next });
   };
 
   return (
@@ -187,7 +185,7 @@ function AccountPage() {
                 items={[
                   { label: "Games played", value: games.length },
                   { label: "Rounds passed", value: rounds },
-                  { label: "Doodles drawn", value: doodles.length },
+                  { label: "Doodles drawn", value: totalCount },
                   { label: "Last played", value: lastPlayed },
                 ]}
               />
@@ -237,9 +235,9 @@ function AccountPage() {
                 </p>
               </div>
             ) : (
-              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              <div className={`mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 ${loadingPage ? "opacity-60" : ""}`}>
                 {doodles.map((doodle) => (
-                  <DoodleTile key={doodle.id} doodle={doodle} onDeleted={() => router.invalidate()} />
+                  <DoodleTile key={doodle.id} doodle={doodle} onDeleted={() => fetchDoodles(page)} />
                 ))}
               </div>
             )}
@@ -251,7 +249,7 @@ function AccountPage() {
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => setPage(page - 1)}
-                  disabled={page <= 1}
+                  disabled={page <= 1 || loadingPage}
                   className="h-8 rounded-l-none px-3 text-xs disabled:opacity-50"
                 >
                   Previous
@@ -261,7 +259,7 @@ function AccountPage() {
                 </span>
                 <button
                   onClick={() => setPage(page + 1)}
-                  disabled={!hasMore || page >= totalPages}
+                  disabled={!hasMore || page >= totalPages || loadingPage}
                   className="h-8 rounded-r-none px-3 text-xs disabled:opacity-50"
                 >
                   Next

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dices } from "lucide-react";
+import { hasProfanity } from "@/lib/profanity";
 
 const NAMES = [
   "Doodle Dan", "Squiggle", "Captain Crayon", "Wobbly Wendy", "Ink Stain",
@@ -9,11 +10,12 @@ const NAMES = [
 
 export default function NameGate({ code, onJoin }) {
   const [name, setName] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem("relayName");
-      if (saved) setName(saved);
+      if (saved && !hasProfanity(saved)) setName(saved);
     } catch {
       /* ignore storage access */
     }
@@ -23,6 +25,11 @@ export default function NameGate({ code, onJoin }) {
     event.preventDefault();
     const clean = name.replace(/\s+/g, " ").trim().slice(0, 16);
     if (!clean) return;
+    if (hasProfanity(clean)) {
+      setError("Please keep it clean — remove offensive words.");
+      return;
+    }
+    setError("");
     try {
       localStorage.setItem("relayName", clean);
     } catch {
@@ -52,7 +59,10 @@ export default function NameGate({ code, onJoin }) {
         <div className="mt-5 flex items-center gap-2">
           <input
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              if (error) setError("");
+            }}
             maxLength={16}
             placeholder="Your name"
             aria-label="Your name"
@@ -67,6 +77,8 @@ export default function NameGate({ code, onJoin }) {
             <Dices className="h-4 w-4" />
           </button>
         </div>
+
+        {error && <p className="mt-2 text-xs font-medium text-berry">{error}</p>}
 
         <button
           type="submit"

@@ -8,7 +8,7 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { createStartHandler, defaultStreamHandler } from "@tanstack/react-start/server";
 import { WebSocketServer } from "ws";
-import { createServerActors } from "../shims/sdk/actors.js";
+import { createOfficialRoom, createServerActors, isOfficialRoom } from "../shims/sdk/actors.js";
 
 const startHandler = createStartHandler((ctx) => defaultStreamHandler(ctx));
 const { Matchmaker, RelayRoom } = createServerActors();
@@ -166,6 +166,15 @@ function tryServeStatic(req, res) {
 
 const server = createServer(async (req, res) => {
   try {
+    if (req.method === "POST" && (req.url || "").split("?")[0] === "/api/relay/rooms") {
+      const code = createOfficialRoom();
+      res.writeHead(200, {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+      });
+      res.end(JSON.stringify({ code }));
+      return;
+    }
     if (tryServeStatic(req, res)) return;
     const request = await nodeReqToFetchRequest(req);
     const response = await startHandler(request);
@@ -193,6 +202,20 @@ server.on("upgrade", async (request, socket, head) => {
   try {
     if (pathname.startsWith("/api/actors/relay/")) {
       const roomCode = normalizeRoomCode(pathname.split("/").pop() || "DEFAULT");
+      if (!isOfficialRoom(roomCode)) {
+        // Unknown room code: kick the client straight back out.
+        wss.handleUpgrade(request, socket, head, (ws) => {
+          ws.send(
+            JSON.stringify({
+              type: "error",
+              code: "room_not_found",
+              message: "That room does not exist.",
+            })
+          );
+          ws.close(4004, "room_not_found");
+        });
+        return;
+      }
       // All connections to the same room must share ONE actor instance.
       // `connect()` uses instanceKey "default" within this room's host — never the
       // per-connection id, which would give every window its own isolated actor.

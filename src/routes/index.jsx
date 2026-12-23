@@ -1,9 +1,10 @@
+import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Pencil, Sparkles, Users, Smartphone, Zap } from "lucide-react";
+import { toast } from "sonner";
 import TopNav from "@/components/TopNav";
 import JoinForm from "@/components/home/JoinForm";
 import ChainPreview from "@/components/home/ChainPreview";
-import { newRoomCode } from "@/lib/relay/code";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -42,8 +43,20 @@ const STEPS = [
 
 function Home() {
   const navigate = useNavigate();
-  const create = () =>
-    navigate({ to: "/room/$code", params: { code: newRoomCode() } });
+  const [creating, setCreating] = useState(false);
+  const create = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const res = await fetch("/api/relay/rooms", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data?.code) throw new Error("No room code");
+      navigate({ to: "/room/$code", params: { code: data.code } });
+    } catch {
+      setCreating(false);
+      toast.error("Couldn't create a room. Try again.");
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -71,9 +84,10 @@ function Home() {
               <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
                 <button
                   onClick={create}
-                  className="group inline-flex items-center justify-center gap-2 rounded-full bg-ink px-7 py-4 text-base font-semibold text-paper transition hover:bg-ink/90 active:scale-[0.99]"
+                  disabled={creating}
+                  className="group inline-flex items-center justify-center gap-2 rounded-full bg-ink px-7 py-4 text-base font-semibold text-paper transition hover:bg-ink/90 active:scale-[0.99] disabled:opacity-60"
                 >
-                  Create a room
+                  {creating ? "Creating room…" : "Create a room"}
                   <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
                 </button>
                 <Link

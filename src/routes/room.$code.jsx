@@ -1,6 +1,7 @@
 // src/routes/room.$code.jsx
 import { useEffect, useRef } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import useRoom from "@/lib/relay/useRoom";
@@ -45,7 +46,15 @@ function RoomPage() {
   const roomCode = normalizeCode(code);
   const { state, assignment, status, error, clearError, send } = useRoom(roomCode);
   const { user, isLoadingAuth } = useAuth();
+  const navigate = useNavigate();
   const recorded = useRef(false);
+
+  useEffect(() => {
+    if (status === "not_found") {
+      toast.error("That room does not exist. You were sent home.");
+      navigate({ to: "/", replace: true });
+    }
+  }, [status, navigate]);
 
   const normalizedState = state
     ? {
@@ -100,6 +109,14 @@ function RoomPage() {
   }, [user, normalizedState, roomCode, isHost]);
 
   if (!normalizedState) {
+    if (status === "not_found") {
+      return (
+        <RoomStatus
+          title="Room not found"
+          body="That room does not exist. Taking you home…"
+        />
+      );
+    }
     if (status === "failed") {
       return (
         <RoomStatus

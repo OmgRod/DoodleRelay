@@ -4,6 +4,7 @@
 
 import { ActorHost, LocalActor } from "./actor-runtime.js";
 import { randomSuggestion } from "../../src/lib/relay/prompts.js";
+import { maskProfanity } from "../../src/lib/profanity.js";
 
 const SOLO_WAIT_MS = 12000;
 const GROUP_SIZE = 8;
@@ -43,7 +44,35 @@ export function normalizeRoomCode(roomCode) {
 
 function cleanName(raw) {
   if (typeof raw !== "string") return "";
-  return raw.replace(/\s+/g, " ").trim().slice(0, 16);
+  return maskProfanity(raw.replace(/\s+/g, " ").trim().slice(0, 16));
+}
+
+// Only rooms created through "Create a room" or Quick Join are real. Any other
+// code opens nothing, so a random URL cannot seat players in a made-up room.
+const officialRooms = new Set();
+
+export function createOfficialRoom() {
+  for (let i = 0; i < 50; i++) {
+    const code = freshCode();
+    if (!officialRooms.has(code)) {
+      officialRooms.add(code);
+      return code;
+    }
+  }
+  const code = freshCode();
+  officialRooms.add(code);
+  return code;
+}
+
+export function registerRoom(code) {
+  const key = normalizeRoomCode(code);
+  if (key && key !== "DEFAULT") officialRooms.add(key);
+  return key;
+}
+
+export function isOfficialRoom(code) {
+  const key = normalizeRoomCode(code);
+  return key !== "DEFAULT" && officialRooms.has(key);
 }
 
 function extractBookPrompt(book) {
@@ -163,7 +192,7 @@ async function fetchBotPrompt(aiBase, exclude) {
     if (res.ok) {
       const data = await res.json();
       const text = typeof data?.prompt === "string" ? data.prompt.trim() : "";
-      if (text) return text;
+      if (text) return maskProfanity(text);
     }
   } catch {
     // Fall back to the local prompt bank when the AI server is unreachable.
@@ -197,7 +226,7 @@ async function fetchBotGuess(aiBase, book, prevStep, useAI = true) {
     const data = await res.json();
     const guess = typeof data?.guess === "string" ? data.guess.trim() : "";
     if (guess && guess.toLowerCase() !== "a mysterious doodle" && data?.status !== "disabled") {
-      return guess;
+      return maskProfanity(guess);
     }
   } catch (err) {
     console.warn("[ai] POST /guess error:", err);
@@ -241,7 +270,7 @@ class LocalMatchmaker extends LocalActor {
     if (this.queue.length < 2 && waited < SOLO_WAIT_MS) return;
     const group = this.queue.slice(0, GROUP_SIZE);
     this.queue = this.queue.slice(group.length);
-    const code = freshCode();
+    const code = registerRoom(freshCode());
     const conns = this.getConnections();
     for (const entry of group) {
       const conn = conns.find((c) => c.id === entry.connId);
@@ -806,7 +835,7 @@ class LocalRelayRoom extends LocalActor {
       const player = this.state.players[conn.id];
       if (player?.joined) {
         player.done = true;
-        player.prompt = String(msg.text || "").trim() || "A mystery doodle";
+        player.prompt = maskProfanity(String(msg.text || "").trim()) || "A mystery doodle";
       }
       await this._maybeAdvancePhase();
     } else if (msg.type === "submit_drawing") {
@@ -888,7 +917,7 @@ class LocalRelayRoom extends LocalActor {
               kind: "guess",
               seat: player.seat,
               author: cleanName(player.name) || "Player",
-              text: String(msg.text || "").trim() || "A doodle",
+              text: maskProfanity(String(msg.text || "").trim()) || "A doodle",
             });
           }
         }
@@ -919,7 +948,12 @@ class LocalRelayRoom extends LocalActor {
       if (!isHost) return;
       this.state.botAI = Boolean(msg.enabled);
     } else if (msg.type === "chat" || msg.type === "guess") {
-      this.state.messages.push({ ...msg, connId: conn.id, ts: Date.now() });
+      this.state.messages.push({
+        ...msg,
+        text: typeof msg.text === "string" ? maskProfanity(msg.text) : msg.text,
+        connId: conn.id,
+        ts: Date.now(),
+      });
     }
 
     await this.storage.put("state", this.state);

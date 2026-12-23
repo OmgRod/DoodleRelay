@@ -167,12 +167,21 @@ export const RETRO_CLIENT = `
           assignment = msg.assignment;
           draw();
         } else if (msg.type === "error") {
+          if (msg.code === "room_not_found") {
+            notice = "That room does not exist.";
+            if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+            room = "";
+            state = null;
+            assignment = null;
+            return;
+          }
           notice = msg.message || "Something went wrong.";
           draw();
         }
       },
       close: function () {
         ws = null;
+        if (!room) { draw(); return; }
         notice = "Connection lost. Reload to rejoin.";
         draw();
       }
@@ -222,9 +231,24 @@ export const RETRO_CLIENT = `
   function createRoom() {
     mode = "room";
     notice = "";
-    room = randomCode();
-    connect();
     draw();
+    if (!window.fetch) {
+      notice = "This browser cannot create a room.";
+      draw();
+      return;
+    }
+    fetch("/api/relay/rooms", { method: "POST" })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (!data || !data.code) throw new Error("no code");
+        room = cleanCode(data.code);
+        connect();
+        draw();
+      })
+      .catch(function () {
+        notice = "Could not create a room.";
+        draw();
+      });
   }
 
   // A 3DS host cannot plan AI doodles, so bots draw their built-in ones at once.
