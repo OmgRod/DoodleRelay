@@ -2,7 +2,7 @@ import { ArrowLeft, Mail } from "lucide-react";
 import { useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { AuthLayout } from "@/components/auth/AuthLayout";
-import { AuthLink, SubmitButton } from "@/components/auth/parts";
+import { AuthError, AuthLink, SubmitButton } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { safeReturnTo } from "@/lib/authReturnTo";
@@ -14,17 +14,19 @@ export function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
 
   async function submit(e) {
     e.preventDefault();
+    setError("");
     setBusy(true);
     try {
       await base44.auth.resetPasswordRequest(email);
-    } catch {
-      // Same outcome either way.
+      setSent(true);
+    } catch (err) {
+      setError(err?.message || "Could not send the reset email. Try again later.");
     } finally {
       setBusy(false);
-      setSent(true);
     }
   }
 
@@ -34,6 +36,7 @@ export function ForgotPasswordPage() {
         <p className="text-center text-sm text-foreground">If an account exists with that email, you'll receive a password reset link shortly.</p>
       ) : (
         <form onSubmit={submit} className="space-y-4">
+          <AuthError>{error}</AuthError>
           <div className="space-y-2">
             <Label htmlFor="forgot-email">Email address</Label>
             <div className="relative">

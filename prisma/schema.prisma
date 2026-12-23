@@ -107,6 +107,20 @@ model Report {
   @@index([targetType, targetId])
 }
 
+model AuthToken {
+  id        String   @id @default(cuid())
+  email     String
+  purpose   String   // "register" | "reset"
+  codeHash  String?
+  tokenHash String?  @unique
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  created_at DateTime @default(now())
+
+  @@index([email, purpose])
+  @@index([expiresAt])
+}
+
 model UserEmail {
   id        String   @id @default(cuid())
   userId    String

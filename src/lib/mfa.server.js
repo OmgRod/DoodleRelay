@@ -189,47 +189,113 @@ function twoFactorEmailHtml(code) {
 </html>`;
 }
 
+async function deliverEmail({ to, subject, text, html, kind }) {
+  const smtp = smtpConfigured();
+  const resend = resendConfigured();
+  const via = smtp ? "smtp" : resend ? "resend" : null;
+  if (!via) {
+    const message = "Email is not configured. Set SMTP_HOST and SMTP_FROM, or set RESEND_API_KEY and EMAIL_FROM.";
+    console.error(`[email] ${kind} NOT sent to ${to}: ${message}`);
+    throw new Error(message);
+  }
+
+  const from = smtp
+    ? process.env.SMTP_FROM.trim()
+    : (process.env.EMAIL_FROM || process.env.MFA_EMAIL_FROM || "").trim();
+  console.log(`[email] sending ${kind} to ${to} via ${via}`);
+
+  try {
+    if (smtp) {
+      const port = Number(process.env.SMTP_PORT || 587);
+      const user = (process.env.SMTP_USER || "").trim();
+      const pass = process.env.SMTP_PASS || "";
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST.trim(),
+        port,
+        secure: port === 465,
+        ...(user ? { auth: { user, pass } } : {}),
+      });
+      const info = await transporter.sendMail({ from, to, subject, text, html });
+      console.log(`[email] sent ${kind} to ${to} (id=${info?.messageId || "none"})`);
+      return;
+    }
+
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ from, to: [to], subject, text, html }),
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(`Resend ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`);
+    }
+    const data = await res.json().catch(() => ({}));
+    console.log(`[email] sent ${kind} to ${to} (id=${data?.id || "none"})`);
+  } catch (err) {
+    const detail = `${err?.code ? `${err.code}: ` : ""}${err?.message || "send failed"}`;
+    console.error(`[email] FAILED ${kind} to ${to} via ${via}: ${detail}`);
+    throw new Error(`Could not send the email (${detail.slice(0, 200)}).`);
+  }
+}
+
+function simpleEmailHtml({ title, intro, bodyHtml, footer }) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head>
+<body style="margin:0;padding:0;background-color:#f4f5fb;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f5fb;">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;background-color:#ffffff;border-radius:16px;border:1px solid #e5e7eb;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<tr><td style="padding:28px 32px 0 32px;font-size:20px;font-weight:700;color:#111827;">Doodle <span style="color:#4f46e5;">Relay</span></td></tr>
+<tr><td style="padding:20px 32px 0 32px;">
+<h1 style="margin:0 0 10px 0;font-size:22px;line-height:1.3;font-weight:700;color:#111827;">${title}</h1>
+<p style="margin:0 0 20px 0;font-size:15px;line-height:1.6;color:#4b5563;">${intro}</p>
+${bodyHtml}
+</td></tr>
+<tr><td style="padding:24px 32px 28px 32px;font-size:13px;line-height:1.6;color:#9ca3af;">${footer}</td></tr>
+</table>
+<p style="margin:16px 0 0 0;font-size:12px;color:#9ca3af;">Sent by Doodle Relay</p>
+</td></tr></table>
+</body>
+</html>`;
+}
+
 export async function sendTwoFactorEmail(to, code) {
   const subject = "Your Doodle Relay verification code";
   const text = `Your Doodle Relay verification code is ${code}.\n\nIt expires in 10 minutes. Do not share it with anyone.\n\nIf you did not ask for this code, you can ignore this email.`;
   const html = twoFactorEmailHtml(code);
+  await deliverEmail({ to, subject, text, html, kind: "2fa-code" });
+}
 
-  if (smtpConfigured()) {
-    const port = Number(process.env.SMTP_PORT || 587);
-    const user = (process.env.SMTP_USER || "").trim();
-    const pass = process.env.SMTP_PASS || "";
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST.trim(),
-      port,
-      secure: port === 465,
-      ...(user ? { auth: { user, pass } } : {}),
-    });
-    try {
-      await transporter.sendMail({
-        from: process.env.SMTP_FROM.trim(),
-        to,
-        subject,
-        text,
-        html,
-      });
-    } catch (err) {
-      throw new Error(`Could not send the email code (${err.message || "SMTP error"}).`);
-    }
-    return;
-  }
-
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM || process.env.MFA_EMAIL_FROM;
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ from, to: [to], subject, text, html }),
+export async function sendVerificationEmail(to, code) {
+  const subject = "Verify your Doodle Relay email";
+  const text = `Your Doodle Relay verification code is ${code}.\n\nIt expires in 10 minutes. If you did not create an account, you can ignore this email.`;
+  const bodyHtml = `<p style="margin:0 0 20px 0;font-size:32px;font-weight:700;letter-spacing:8px;color:#4f46e5;font-family:'Courier New',Courier,monospace;">${code}</p>
+<p style="margin:0;font-size:14px;line-height:1.6;color:#6b7280;">This code expires in <strong>10 minutes</strong>. Do not share it with anyone.</p>`;
+  const html = simpleEmailHtml({
+    title: "Verify your email",
+    intro: "Enter this code to finish creating your Doodle Relay account.",
+    bodyHtml,
+    footer: "If you did not create an account, you can safely ignore this email.",
   });
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    throw new Error(`Could not send the email code (${res.status}${detail ? `: ${detail.slice(0, 120)}` : ""}).`);
-  }
+  await deliverEmail({ to, subject, text, html, kind: "verification" });
+}
+
+export async function sendPasswordResetEmail(to, resetUrl) {
+  const subject = "Reset your Doodle Relay password";
+  const text = `Use this link to reset your Doodle Relay password: ${resetUrl}\n\nThis link expires in 1 hour. If you did not ask to reset your password, you can ignore this email.`;
+  const bodyHtml = `<p style="margin:0 0 24px 0;"><a href="${resetUrl}" style="display:inline-block;padding:14px 24px;border-radius:999px;background-color:#4f46e5;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">Reset password</a></p>
+<p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#6b7280;">Or copy this link into your browser:</p>
+<p style="margin:0;font-size:13px;line-height:1.6;color:#4f46e5;word-break:break-all;">${resetUrl}</p>
+<p style="margin:16px 0 0 0;font-size:14px;line-height:1.6;color:#6b7280;">This link expires in <strong>1 hour</strong>.</p>`;
+  const html = simpleEmailHtml({
+    title: "Reset your password",
+    intro: "We received a request to reset your Doodle Relay password.",
+    bodyHtml,
+    footer: "If you did not ask to reset your password, you can safely ignore this email.",
+  });
+  await deliverEmail({ to, subject, text, html, kind: "password-reset" });
 }

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { appendResponseHeader } from "@tanstack/react-start/server";
 import { getPrisma } from "@/lib/prisma.server";
@@ -27,6 +28,8 @@ import {
   sixDigitCode,
   hashCode,
   sendTwoFactorEmail,
+  sendVerificationEmail,
+  sendPasswordResetEmail,
 } from "@/lib/mfa.server";
 import { startOAuthSignIn, readOAuthToken, clearAuthJsCookies, secureCookieHeader } from "@/lib/authjs.server";
 
@@ -617,30 +620,96 @@ export const Route = createFileRoute("/api/base44/auth/$")({
 
         // ── Register ──
         if (path === "register") {
-          const { email, password } = body;
+          const email = String(body.email || "").trim().toLowerCase();
+          const password = String(body.password || "");
           if (!email || !password) return errorResponse("Email and password required");
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorResponse("Enter a valid email address");
           if (password.length < 8) return errorResponse("Password must be at least 8 characters");
-
-          const existing = await db.User.findUnique({ where: { email } });
-          if (existing) return errorResponse("Email already registered", 409);
 
           const passwordHash = await bcrypt.hash(password, 12);
           const rawName = email.split("@")[0];
-          const user = await db.User.create({
+          const existing = await db.User.findUnique({ where: { email }, include: { emails: true } });
+          let user = existing;
+          if (existing) {
+            const verified = (existing.emails || []).some((e) => e.verified);
+            if (verified) return errorResponse("Email already registered", 409);
+            user = await db.User.update({
+              where: { id: existing.id },
+              data: { passwordHash, full_name: hasProfanity(rawName) ? "Player" : rawName },
+            });
+            if (!(existing.emails || []).some((e) => e.email === email)) {
+              await db.UserEmail.create({
+                data: { userId: user.id, email, isPrimary: true, verified: false },
+              });
+            }
+          } else {
+            user = await db.User.create({
+              data: {
+                email,
+                passwordHash,
+                full_name: hasProfanity(rawName) ? "Player" : rawName,
+                permissions: "[]",
+                role: "user",
+              },
+            });
+            await db.UserEmail.create({
+              data: { userId: user.id, email, isPrimary: true, verified: false },
+            });
+          }
+
+          const code = sixDigitCode();
+          await db.AuthToken.deleteMany({ where: { email, purpose: "register" } });
+          await db.AuthToken.create({
             data: {
               email,
-              passwordHash,
-              full_name: hasProfanity(rawName) ? "Player" : rawName,
-              permissions: "[]",
-              role: "user",
+              purpose: "register",
+              codeHash: hashCode(code),
+              expiresAt: new Date(Date.now() + 10 * 60 * 1000),
             },
           });
-          await db.UserEmail.create({
-            data: { userId: user.id, email, isPrimary: true, verified: false },
-          });
 
-          const token = await createSession(user, request);
-          return json({ access_token: token, user: { id: user.id, email: user.email } });
+          try {
+            await sendVerificationEmail(email, code);
+          } catch (err) {
+            await db.AuthToken.deleteMany({ where: { email, purpose: "register" } }).catch(() => {});
+            if (!existing) await db.User.delete({ where: { id: user.id } }).catch(() => {});
+            console.error(`[auth] register failed to send verification email to ${email}: ${err.message}`);
+            return errorResponse(err.message || "Could not send the verification email", 502);
+          }
+          console.log(`[auth] verification email sent to ${email}`);
+          return json({ ok: true, verification_required: true });
+        }
+
+        // ── Verify registration email code ──
+        if (path === "verify-otp") {
+          const email = String(body.email || "").trim().toLowerCase();
+          const code = String(body.otpCode || body.code || "").trim();
+          if (!email || !/^\d{6}$/.test(code)) {
+            return errorResponse("That code didn't work. Check it, or get a new one.", 400);
+          }
+          const user = await db.User.findUnique({ where: { email } });
+          if (!user) return errorResponse("That code didn't work. Check it, or get a new one.", 400);
+
+          const record = await db.AuthToken.findFirst({
+            where: { email, purpose: "register", expiresAt: { gt: new Date() } },
+            orderBy: { created_at: "desc" },
+          });
+          if (!record || record.attempts >= 5) {
+            return errorResponse("That code has expired. Request a new one.", 400);
+          }
+          if (record.codeHash !== hashCode(code)) {
+            await db.AuthToken.update({
+              where: { id: record.id },
+              data: { attempts: { increment: 1 } },
+            });
+            return errorResponse("That code didn't work. Check it, or get a new one.", 400);
+          }
+
+          await db.AuthToken.deleteMany({ where: { email, purpose: "register" } });
+          await db.UserEmail.updateMany({ where: { email }, data: { verified: true } });
+          await db.User.update({ where: { id: user.id }, data: { email_verified: new Date() } });
+          console.log(`[auth] email verified for ${email}`);
+          return json(await createLoginResult(db, user, request));
         }
 
         // ── Login ──
@@ -702,20 +771,85 @@ export const Route = createFileRoute("/api/base44/auth/$")({
 
         // ── Resend OTP ──
         if (path === "resend-otp") {
+          const email = String(body.email || "").trim().toLowerCase();
+          if (!email) return errorResponse("Email required");
+          const user = await db.User.findUnique({ where: { email } });
+          if (!user) return json({ ok: true });
+
+          const code = sixDigitCode();
+          await db.AuthToken.deleteMany({ where: { email, purpose: "register" } });
+          await db.AuthToken.create({
+            data: {
+              email,
+              purpose: "register",
+              codeHash: hashCode(code),
+              expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+            },
+          });
+          try {
+            await sendVerificationEmail(email, code);
+          } catch (err) {
+            console.error(`[auth] resend verification failed for ${email}: ${err.message}`);
+            return errorResponse(err.message || "Could not send the verification email", 502);
+          }
+          console.log(`[auth] verification code resent to ${email}`);
           return json({ ok: true });
         }
 
         // ── Password reset request ──
         if (path === "reset-password-request") {
-          return json({ ok: true }); // Don't reveal if email exists
+          const email = String(body.email || "").trim().toLowerCase();
+          if (!email) return json({ ok: true });
+          const user = await db.User.findUnique({ where: { email } });
+          if (!user) {
+            console.log(`[auth] password reset requested for unknown email: ${email}`);
+            return json({ ok: true }); // Don't reveal if email exists
+          }
+
+          const rawToken = crypto.randomBytes(32).toString("hex");
+          await db.AuthToken.deleteMany({ where: { email, purpose: "reset" } });
+          await db.AuthToken.create({
+            data: {
+              email,
+              purpose: "reset",
+              tokenHash: hashCode(rawToken),
+              expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+            },
+          });
+
+          const resetUrl = `${getPublicOrigin(request)}/reset-password?token=${rawToken}`;
+          try {
+            await sendPasswordResetEmail(email, resetUrl);
+          } catch (err) {
+            console.error(`[auth] password reset email failed for ${email}: ${err.message}`);
+            return errorResponse(err.message || "Could not send the reset email", 502);
+          }
+          console.log(`[auth] password reset email sent to ${email}`);
+          return json({ ok: true });
         }
 
         // ── Password reset ──
         if (path === "reset-password") {
           const { resetToken, newPassword } = body;
           if (!resetToken || !newPassword) return errorResponse("Missing token or password");
-          if (newPassword.length < 8) return errorResponse("Password must be at least 8 characters");
-          // In production, validate the reset token. For local dev, accept any token.
+          if (String(newPassword).length < 8) return errorResponse("Password must be at least 8 characters");
+
+          const record = await db.AuthToken.findFirst({
+            where: { purpose: "reset", tokenHash: hashCode(String(resetToken)), expiresAt: { gt: new Date() } },
+          });
+          if (!record) {
+            return errorResponse("That reset link is invalid or has expired. Request a new one.", 400);
+          }
+          const user = await db.User.findUnique({ where: { email: record.email } });
+          if (!user) {
+            return errorResponse("That reset link is invalid or has expired. Request a new one.", 400);
+          }
+
+          const passwordHash = await bcrypt.hash(String(newPassword), 12);
+          await db.User.update({ where: { id: user.id }, data: { passwordHash } });
+          await db.Session.deleteMany({ where: { userId: user.id } });
+          await db.AuthToken.deleteMany({ where: { email: user.email, purpose: "reset" } });
+          console.log(`[auth] password reset completed for ${user.email}`);
           return json({ ok: true });
         }
 
