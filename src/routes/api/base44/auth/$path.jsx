@@ -48,9 +48,17 @@ async function getSessionUser(request) {
       where: { token },
       include: { user: true },
     });
-    if (!session || session.expiresAt < new Date()) return null;
+    if (!session) {
+      console.warn(`[auth] session not found for user ${payload.userId}`);
+      return null;
+    }
+    if (session.expiresAt < new Date()) {
+      console.warn(`[auth] session expired for user ${payload.userId}`);
+      return null;
+    }
     return session.user;
-  } catch {
+  } catch (err) {
+    console.warn(`[auth] session check failed: ${err.name}: ${err.message}`);
     return null;
   }
 }
