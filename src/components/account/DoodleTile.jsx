@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Download, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import StrokeBoard from "@/components/game/StrokeBoard";
 import { downloadDoodle } from "@/lib/relay/exportDoodle";
-import { deleteDoodle } from "@/lib/server-fns";
+import { deleteDoodle, setDoodleVisibility } from "@/lib/server-fns";
 import { useAuth } from "@/lib/AuthContext";
 import { can } from "@/lib/permissions";
 import {
@@ -24,12 +25,35 @@ function dateLabel(value) {
   return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
+const VISIBILITY_OPTIONS = [
+  { value: "public", label: "Public" },
+  { value: "unlisted", label: "Unlisted" },
+  { value: "private", label: "Private" },
+];
+
 export default function DoodleTile({ doodle, onDeleted }) {
   const [busy, setBusy] = useState(false);
+  const [visibility, setVisibility] = useState(doodle.visibility || "public");
+  const [savingVisibility, setSavingVisibility] = useState(false);
   const { user } = useAuth();
   const deleteDoodleFn = useServerFn(deleteDoodle);
+  const setVisibilityFn = useServerFn(setDoodleVisibility);
 
   const canDelete = !!user && (doodle.created_by_id === user.id || can(user, "admin_panel"));
+
+  const changeVisibility = async (next) => {
+    const prev = visibility;
+    setVisibility(next);
+    setSavingVisibility(true);
+    const result = await setVisibilityFn({ data: { doodleId: doodle.id, visibility: next } }).catch(() => null);
+    setSavingVisibility(false);
+    if (!result?.ok) {
+      setVisibility(prev);
+      toast.error(result?.message || "Couldn't change privacy. Try again.");
+      return;
+    }
+    toast.success(`Doodle is now ${next}.`);
+  };
 
   const remove = async () => {
     setBusy(true);
@@ -63,6 +87,28 @@ export default function DoodleTile({ doodle, onDeleted }) {
             {dateLabel(doodle.created_date)}
             {doodle.room_code ? ` · ${doodle.room_code}` : ""}
           </p>
+          {canDelete && (
+            <select
+              aria-label="Who can see this doodle"
+              title={
+                visibility === "public"
+                  ? "Public: listed on Explore and your profile"
+                  : visibility === "unlisted"
+                    ? "Unlisted: only people with the link can see it"
+                    : "Private: only you and admins can see it"
+              }
+              value={visibility}
+              disabled={savingVisibility}
+              onChange={(e) => changeVisibility(e.target.value)}
+              className="mt-1 w-full rounded-md border border-ink/15 bg-white px-1.5 py-1 text-[0.65rem] font-semibold text-ink/70 disabled:opacity-50"
+            >
+              {VISIBILITY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <div className="flex items-center gap-1">
           <button

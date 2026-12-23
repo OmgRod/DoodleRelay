@@ -389,7 +389,8 @@ export const BOTTOM = `
       var idx = reveal.index || 0;
       var total = reveal.total || 0;
       if (!you.isHost) {
-        box.innerHTML = waiting("The host is flipping through the books\\u2026");
+        // Keep the touch screen empty during the reveal; it plays on the top screen.
+        box.innerHTML = "";
         return;
       }
       var rhtml = '<div class="pad"><div class="label">Book ' + (idx + 1) + " of " + total + "</div>";

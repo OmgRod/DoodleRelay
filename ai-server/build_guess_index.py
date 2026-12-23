@@ -52,7 +52,7 @@ def main() -> None:
         raise SystemExit("No cached drawings found to index.")
 
     matrix = np.stack(feats).astype(np.float16)
-    tmp_path = out_path.with_suffix(".npz.tmp")
+    tmp_path = out_path.with_name(out_path.stem + ".tmp.npz")
     np.savez_compressed(
         tmp_path,
         keys=np.array(keys, dtype=np.str_),

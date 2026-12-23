@@ -29,6 +29,10 @@ export const TOP = `
 
     board.style.display = "none";
     list.style.display = "none";
+    list.style.height = "106px";
+    list.style.overflow = "auto";
+    el("status").style.display = "";
+    el("sub").style.display = "";
     el("roomLabel").innerHTML = mode === "quick" ? "QUICK JOIN" : (room ? esc(room) : "NO ROOM");
     el("phaseLabel").innerHTML = state ? phaseHead() + " " + timeLeft() : "";
 
@@ -117,9 +121,23 @@ export const TOP = `
           subText = "";
         } else {
           statusText = "Book " + ((reveal.index || 0) + 1) + " of " + reveal.total;
-          subText = "The reveal \\u2014 scroll for the verdict";
+          subText = "";
+          var bookKey = (reveal.index || 0) + ":" + (reveal.book.pages ? reveal.book.pages.length : 0);
+          if (bookKey !== revealKey || !revealSlides.length) {
+            revealKey = bookKey;
+            revealSlides = buildRevealSlides(reveal.book);
+            revealSlide = 0;
+            revealNextAt = now() + 2600;
+          }
+          if (revealSlide >= revealSlides.length) revealSlide = 0;
+          // The reveal plays on the main screen one page at a time: no scrolling.
+          el("status").style.display = "none";
+          el("sub").style.display = "none";
           list.style.display = "block";
-          list.innerHTML = revealHtml(reveal.book);
+          list.style.height = "162px";
+          list.style.overflow = "hidden";
+          list.innerHTML = '<div class="rslide">' + revealSlides[revealSlide] + "</div>"
+            + '<div class="rdots">' + (revealSlide + 1) + "/" + revealSlides.length + "</div>";
         }
       }
     }

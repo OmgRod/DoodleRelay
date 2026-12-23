@@ -78,6 +78,12 @@ export const NET = `
     padKey = "";
     state = null;
     assignment = null;
+    strokes = [];
+    current = null;
+    painting = false;
+    revealKey = "";
+    revealSlides = [];
+    revealSlide = 0;
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     if (ws) {
       try {

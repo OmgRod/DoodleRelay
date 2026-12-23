@@ -220,6 +220,7 @@ model Doodle {
   created_date  DateTime @default(now())
   created_by_id String?
   hidden        Boolean  @default(false)
+  visibility    String   @default("public") // "public" | "unlisted" | "private"
 
   created_by    User?    @relation(fields: [created_by_id], references: [id], onDelete: SetNull)
 

@@ -21,6 +21,11 @@ export const STAGE = `
       submittedKey = "";
       color = 0;
       size = 1;
+      // Never reuse the canvas from the previous round.
+      padKey = "";
+      strokes = [];
+      current = null;
+      painting = false;
     }
   }
 
@@ -104,37 +109,40 @@ export const STAGE = `
     return { title: "A brand new species", body: "The original prompt is now a distant ancestor." };
   }
 
-  function revealHtml(book) {
-    if (!book || !book.pages) return "";
-    var html = "";
+  function buildRevealSlides(book) {
+    var slides = [];
+    if (!book || !book.pages) return slides;
     for (var i = 0; i < book.pages.length; i++) {
       var page = book.pages[i];
       var who = seatName(page.seat);
       var action = page.kind === "prompt" ? "wrote the prompt" : (page.kind === "draw" ? "drew this" : "guessed");
-      var last = i === book.pages.length - 1;
-      html += '<div class="line' + (last ? " last" : "") + '">'
-        + (i + 1) + ". " + esc(who) + " " + action;
+      var html = '<div class="rhead">' + (i + 1) + " of " + book.pages.length + " \\u00b7 " + esc(who) + " " + action + "</div>";
       if (page.kind === "draw") {
         var dataUrl = strokesToDataURL(page.drawing || page.strokes, page.ar);
         html += dataUrl
-          ? '<br><img src="' + dataUrl + '" width="112" height="84" style="border:1px solid #2C2249">'
-          : "<br>[ drawing ]";
+          ? '<img class="rimg" src="' + dataUrl + '" width="140" height="105" style="border:1px solid #2C2249">'
+          : '<div class="rtext">[ drawing ]</div>';
       } else {
-        html += '<br>\\u201c' + esc(page.text || "\\u2014") + '\\u201d';
+        html += '<div class="rtext">\\u201c' + esc(page.text || "\\u2014") + '\\u201d</div>';
       }
-      html += "</div>";
+      slides.push(html);
     }
     if (state && state.mode === "score" && state.lastScores && state.lastScores.deltas) {
-      html += '<div class="line">Points: ';
+      var points = '<div class="rhead">Points</div><div class="rtext">';
       var deltas = state.lastScores.deltas;
       for (var d = 0; d < deltas.length; d++) {
         var row = deltas[d];
-        html += esc(seatName(row.seat)) + " +" + (Number(row.points) || 0) + " (" + (Number(row.total) || 0) + ") ";
+        points += esc(seatName(row.seat)) + " +" + (Number(row.points) || 0) + " (" + (Number(row.total) || 0) + ")";
+        if (d < deltas.length - 1) points += "<br>";
       }
-      html += "</div>";
+      points += "</div>";
+      slides.push(points);
     }
     var verdict = verdictFor(book);
-    html += '<div class="line last">' + esc(verdict.title) + " \\u2014 " + esc(verdict.body) + "</div>";
-    return html;
+    slides.push(
+      '<div class="rhead">Verdict</div><div class="rtext">' + esc(verdict.title) + "</div>"
+      + '<div class="rsub">' + esc(verdict.body) + "</div>"
+    );
+    return slides;
   }
 `;

@@ -278,6 +278,30 @@ export const deleteDoodle = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const DOODLE_VISIBILITIES = ["public", "unlisted", "private"];
+
+/** Change who can see one doodle. Only its owner or an admin may change it. */
+export const setDoodleVisibility = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      doodleId: z.string().min(1),
+      visibility: z.enum(["public", "unlisted", "private"]),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const me = context.user;
+    const service = context.getBase44().asServiceRole;
+    const doodle = await service.entities.Doodle.get(data.doodleId).catch(() => null);
+    if (!doodle) return { ok: false, message: "Doodle not found." };
+    const isCreator = doodle.created_by_id === me.id;
+    if (!isCreator && !can(me, "admin_panel")) {
+      return { ok: false, message: "You can't change that doodle." };
+    }
+    await service.entities.Doodle.update(doodle.id, { visibility: data.visibility });
+    return { ok: true, visibility: data.visibility };
+  });
+
 /** The signed-in user's own doodles, newest first, paginated. */
 export const listMyDoodles = createServerFn({ method: "GET" })
   .middleware([requireUser])
@@ -313,6 +337,7 @@ export const listMyDoodles = createServerFn({ method: "GET" })
         room_code: d.room_code,
         player_name: d.player_name,
         hidden: !!d.hidden,
+        visibility: d.visibility || "public",
       })),
       total: Number(total) || 0,
       page,

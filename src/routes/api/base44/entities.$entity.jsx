@@ -66,6 +66,37 @@ function errorResponse(message, status = 400) {
   return json({ error: message }, status);
 }
 
+async function requestUser(request, db) {
+  const auth = request.headers.get("authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+  if (!token) return null;
+  try {
+    const session = await db.Session.findUnique({ where: { token }, include: { user: true } });
+    if (session && session.expiresAt >= new Date()) return session.user;
+    return await db.User.findUnique({ where: { id: token } });
+  } catch {
+    return null;
+  }
+}
+
+function isAdminUser(user) {
+  if (!user) return false;
+  let permissions = user.permissions;
+  if (typeof permissions === "string") {
+    try { permissions = JSON.parse(permissions); } catch { permissions = []; }
+  }
+  return user.role === "admin" || (Array.isArray(permissions) && permissions.includes("admin_panel"));
+}
+
+function canSeeDoodle(doodle, user) {
+  if (!doodle) return false;
+  if (isAdminUser(user)) return true;
+  if (doodle.created_by_id && user && doodle.created_by_id === user.id) return true;
+  if (doodle.visibility === "private") return false;
+  if (doodle.hidden) return false;
+  return true;
+}
+
 export const Route = createFileRoute("/api/base44/entities/$entity")({
   server: {
     handlers: {
@@ -86,22 +117,39 @@ export const Route = createFileRoute("/api/base44/entities/$entity")({
 
         if (idParam) {
           const item = await model.findUnique({ where: { id: idParam } });
+          if (entity === "Doodle") {
+            const viewer = await requestUser(request, db);
+            if (!canSeeDoodle(item, viewer)) return json(null);
+          }
           return json(fromJsonFields(item, JSON_FIELDS[entity] || []));
         }
 
+        const viewer = entity === "Doodle" ? await requestUser(request, db) : null;
+        const viewerIsAdmin = isAdminUser(viewer);
+        const requestedWhere = where ? JSON.parse(where) : {};
+
         if (count) {
-          const w = where ? JSON.parse(where) : {};
+          const w = { ...requestedWhere };
+          if (entity === "Doodle" && !viewerIsAdmin && !(viewer && w.created_by_id === viewer.id)) {
+            w.visibility = "public";
+            w.hidden = false;
+          }
           const n = await model.count({ where: w });
           return json({ count: n });
         }
 
         const { where: w, orderBy: ob, limit: l } = normaliseFilter(
-          where ? JSON.parse(where) : undefined,
+          requestedWhere,
           orderBy ? { orderBy, limit: limit ? parseInt(limit) : undefined } : undefined
         );
+        const safeWhere = { ...w };
+        if (entity === "Doodle" && !viewerIsAdmin && !(viewer && safeWhere.created_by_id === viewer.id)) {
+          safeWhere.visibility = "public";
+          safeWhere.hidden = false;
+        }
         const obMap = ob ? { [ob.replace(/^-/, "")]: ob.startsWith("-") ? "desc" : "asc" } : undefined;
         const items = await model.findMany({
-          where: w,
+          where: safeWhere,
           orderBy: obMap,
           take: l ? parseInt(l) : undefined,
         });
@@ -140,6 +188,18 @@ export const Route = createFileRoute("/api/base44/entities/$entity")({
         const id = url.searchParams.get("id") || url.pathname.split("/").pop();
         const body = await request.json().catch(() => ({}));
         const data = maskEntityData(entity, toJsonFields(body, JSON_FIELDS[entity] || []));
+        if (entity === "Doodle") {
+          const viewer = await requestUser(request, db);
+          if (!viewer) return errorResponse("Unauthorized", 401);
+          const existing = await model.findUnique({ where: { id } });
+          if (!existing) return errorResponse("Doodle not found", 404);
+          if (existing.created_by_id !== viewer.id && !isAdminUser(viewer)) {
+            return errorResponse("Forbidden", 403);
+          }
+          if (data.visibility !== undefined && !["public", "unlisted", "private"].includes(data.visibility)) {
+            return errorResponse("Invalid visibility");
+          }
+        }
         const item = await model.update({ where: { id }, data });
         return json(fromJsonFields(item, JSON_FIELDS[entity] || []));
       },
@@ -152,7 +212,12 @@ export const Route = createFileRoute("/api/base44/entities/$entity")({
         if (!model) return errorResponse("Entity not found", 404);
 
         const body = await request.json().catch(() => ({}));
-        const where = body.where || {};
+        const where = { ...(body.where || {}) };
+        if (entity === "Doodle") {
+          const viewer = await requestUser(request, db);
+          if (!viewer) return errorResponse("Unauthorized", 401);
+          if (!isAdminUser(viewer)) where.created_by_id = viewer.id;
+        }
         const result = await model.deleteMany({ where });
         return json({ count: result.count });
       },

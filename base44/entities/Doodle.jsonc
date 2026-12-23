@@ -25,6 +25,11 @@
     },
     "turn": {
       "type": "number"
+    },
+    "visibility": {
+      "type": "string",
+      "enum": ["public", "unlisted", "private"],
+      "description": "Who can see this doodle"
     }
   },
   "required": [

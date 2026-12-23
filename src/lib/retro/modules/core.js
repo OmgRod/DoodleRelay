@@ -44,6 +44,10 @@ export const CORE = `
   var kicked = false;
   var reconnectTimer = null;
   var promptHistory = [];
+  var revealKey = "";
+  var revealSlides = [];
+  var revealSlide = 0;
+  var revealNextAt = 0;
 
   function el(id) { return document.getElementById(id); }
   function now() { return new Date().getTime(); }

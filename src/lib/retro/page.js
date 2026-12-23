@@ -51,6 +51,12 @@ html,body{margin:0;padding:0;width:320px;background:#FAFAFF;color:#2C2249;font-f
 .mini.num{padding:3px 5px;margin-right:2px}
 .mini.off{background:#F4F2FA;color:#A9A3BC}
 .clear{clear:both;height:0;font-size:0}
+#list .rslide{height:154px;overflow:hidden;text-align:center}
+.rhead{font-size:10px;font-weight:bold;letter-spacing:1px;opacity:0.65;line-height:13px;margin:0 0 2px 0}
+.rimg{display:block;margin:0 auto 2px auto;max-width:100%}
+.rtext{font-size:13px;font-weight:bold;line-height:1.25;padding:3px 2px}
+.rsub{font-size:11px;line-height:1.3;padding:2px}
+.rdots{position:absolute;right:8px;bottom:5px;font-size:9px;font-weight:bold;opacity:0.6}
 </style>
 </head>
 <body>

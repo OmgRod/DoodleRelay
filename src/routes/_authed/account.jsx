@@ -227,6 +227,9 @@ function AccountPage() {
             </div>
 
             <h2 className="mt-8 font-display text-lg font-semibold text-ink">Your doodles</h2>
+            <p className="mt-1 text-xs text-ink/50">
+              Every doodle stays saved. Choose Public, Unlisted, or Private on each card.
+            </p>
             {doodles.length === 0 ? (
               <div className="mt-3 rounded-2xl border border-dashed border-ink/15 bg-white/60 px-5 py-10 text-center">
                 <p className="font-display text-base font-semibold text-ink">Nothing in the drawer yet</p>

@@ -41,6 +41,11 @@ export const MAIN = `
   setInterval(function () {
     var label = el("phaseLabel");
     if (label && state) label.innerHTML = phaseHead() + " " + timeLeft();
+    if (state && state.phase === "reveal" && revealSlides.length > 1 && now() >= revealNextAt) {
+      revealSlide = (revealSlide + 1) % revealSlides.length;
+      revealNextAt = now() + (revealSlide === revealSlides.length - 1 ? 4200 : 2800);
+      renderTop();
+    }
   }, 1000);
 
   setInterval(function () {
