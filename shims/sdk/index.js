@@ -191,8 +191,12 @@ function makeServerEntity(modelName) {
       const db = await getPrisma();
       return db[modelName].update({ where: { id }, data: toJsonFields(data, jsonFields) });
     },
-    async deleteMany(where) {
+    async deleteMany(input) {
       const db = await getPrisma();
+      const where =
+        input && typeof input === "object" && input.where && typeof input.where === "object"
+          ? input.where
+          : input || {};
       return db[modelName].deleteMany({ where });
     },
     async count(where) {
