@@ -452,7 +452,7 @@ export const deleteArchived = createServerFn({ method: "POST" })
 
 /** Remove archives whose 2-week expiry has passed (deletes the content too). */
 async function expireArchives(service) {
-  const now = new Date().toISOString();
+  const now = new Date();
   const expired = await service.entities.Report.filter(
     { status: "archived", expires_at: { lt: now } },
     { orderBy: "-created_at", limit: 500 },
@@ -497,9 +497,10 @@ export const adminReports = createServerFn({ method: "GET" })
       ...(q ? { reason: { contains: q } } : {}),
     };
 
-    const [reports, total] = await Promise.all([
+    const [reports, total, archivedCount] = await Promise.all([
       service.entities.Report.filter(where, { orderBy: "-created_at", limit: pageSize, skip }),
       service.entities.Report.count(where),
+      service.entities.Report.count({ status: "archived" }),
     ]);
 
     const items = Array.isArray(reports) ? reports : reports?.items || [];
@@ -520,10 +521,33 @@ export const adminReports = createServerFn({ method: "GET" })
         snapshot: r.snapshot,
       })),
       total: Number(total) || 0,
+      archivedCount: Number(archivedCount) || 0,
       page,
       pageSize,
       hasMore: skip + items.length < Number(total),
     };
+  });
+
+/** Deletes one recorded game from the admin overview. */
+export const deleteGameRecord = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ gameId: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false, message: "Admins only." };
+    const service = context.getBase44().asServiceRole;
+    await service.entities.GameRecord.deleteMany({ where: { id: data.gameId } });
+    return { ok: true };
+  });
+
+/** Deletes every recorded game from the admin overview. */
+export const clearGameRecords = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({}))
+  .handler(async ({ context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false, message: "Admins only." };
+    const service = context.getBase44().asServiceRole;
+    await service.entities.GameRecord.deleteMany({ where: {} });
+    return { ok: true };
   });
 
 /** Grants or removes one permission on another player. Nobody edits their own. */

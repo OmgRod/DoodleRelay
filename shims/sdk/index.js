@@ -140,6 +140,7 @@ const JSON_FIELDS = {
   DoodleCache: ["strokes"],
   ShowcaseDoodle: ["strokes"],
   GameRecord: [],
+  Report: ["snapshot"],
 };
 
 function toJsonFields(data, fields) {
@@ -207,6 +208,14 @@ const makeServerEntities = () => ({
   Doodle: makeServerEntity("Doodle"),
   DoodleCache: makeServerEntity("DoodleCache"),
   ShowcaseDoodle: makeServerEntity("ShowcaseDoodle"),
+  Report: makeServerEntity("Report"),
+  Follow: makeServerEntity("Follow"),
+  GameInvite: makeServerEntity("GameInvite"),
+  Session: makeServerEntity("Session"),
+  UserEmail: makeServerEntity("UserEmail"),
+  OAuthAccount: makeServerEntity("OAuthAccount"),
+  PasskeyCredential: makeServerEntity("PasskeyCredential"),
+  TotpCredential: makeServerEntity("TotpCredential"),
 });
 
 function makeBrowserEntity(entityName) {

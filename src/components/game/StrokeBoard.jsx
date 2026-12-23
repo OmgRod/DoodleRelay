@@ -16,7 +16,8 @@ export default function StrokeBoard({ strokes, ar, className = "" }) {
       canvas.height = Math.round(rect.height * dpr);
       const ctx = canvas.getContext("2d");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, rect.width, rect.height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, rect.width, rect.height);
       paintStrokes(ctx, strokes, rect.width, rect.height, ar);
     };
 

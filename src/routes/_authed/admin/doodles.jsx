@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, ExternalLink, Lock, Search, Trash2, Clock } from "lucide-react";
@@ -47,6 +47,11 @@ function AdminDoodlesPage() {
     }
     setLoading(false);
   };
+
+  useEffect(() => {
+    load("", 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!can(user, "admin_panel")) {
     return (
@@ -110,7 +115,7 @@ function AdminDoodlesPage() {
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {doodles.map((d) => (
                 <div key={d.id} className="rounded-2xl border border-ink/10 bg-white p-3">
-                  <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-ink/10 mb-2">
+                  <div className="relative mb-2 aspect-[4/3] overflow-hidden rounded-xl border border-ink/10 bg-[#FAFAFF]">
                     <StrokeBoard strokes={d.strokes || []} ar={d.ar || 4 / 3} />
                     {d.hidden && (
                       <div className="absolute top-2 left-2 rounded-full border border-berry/50 bg-berry/10 px-2 py-0.5 text-[0.6rem] font-bold text-berry">

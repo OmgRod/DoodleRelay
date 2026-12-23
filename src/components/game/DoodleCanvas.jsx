@@ -14,7 +14,8 @@ export default function DoodleCanvas({ strokes, onChange, color, size, disabled,
     if (!canvas || !d.w) return;
     const ctx = canvas.getContext("2d");
     ctx.setTransform(d.dpr, 0, 0, d.dpr, 0, 0);
-    ctx.clearRect(0, 0, d.w, d.h);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, d.w, d.h);
     paintStrokes(ctx, latest.current, d.w, d.h);
     if (live.current) paintStrokes(ctx, [live.current], d.w, d.h);
   }, []);

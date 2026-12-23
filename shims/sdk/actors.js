@@ -4,7 +4,7 @@
 
 import { ActorHost, LocalActor } from "./actor-runtime.js";
 import { randomSuggestion } from "../../src/lib/relay/prompts.js";
-import { maskProfanity } from "../../src/lib/profanity.js";
+import { hasProfanity, maskProfanity } from "../../src/lib/profanity.js";
 
 const SOLO_WAIT_MS = 12000;
 const GROUP_SIZE = 8;
@@ -53,19 +53,45 @@ function cleanName(raw) {
   return maskProfanity(raw.replace(/\s+/g, " ").trim().slice(0, 16));
 }
 
+function cleanProfileImage(raw, fallback = null) {
+  if (typeof raw === "string") {
+    const value = raw.trim();
+    if (value) return value.slice(0, 100000);
+  }
+  return fallback ?? null;
+}
+
 // Only rooms created through "Create a room" or Quick Join are real. Any other
 // code opens nothing, so a random URL cannot seat players in a made-up room.
 const officialRooms = new Set();
 
+function codeHasProfanity(code) {
+  const letters = code.replace(/[^A-Za-z]/g, "");
+  for (let start = 0; start < letters.length; start++) {
+    for (let len = 3; len <= letters.length - start; len++) {
+      if (hasProfanity(letters.slice(start, start + len))) return true;
+    }
+  }
+  return false;
+}
+
+function safeFreshCode() {
+  for (let i = 0; i < 200; i++) {
+    const code = freshCode();
+    if (!codeHasProfanity(code)) return code;
+  }
+  return freshCode();
+}
+
 export function createOfficialRoom() {
   for (let i = 0; i < 50; i++) {
-    const code = freshCode();
+    const code = safeFreshCode();
     if (!officialRooms.has(code)) {
       officialRooms.add(code);
       return code;
     }
   }
-  const code = freshCode();
+  const code = safeFreshCode();
   officialRooms.add(code);
   return code;
 }
@@ -295,7 +321,7 @@ class LocalMatchmaker extends LocalActor {
     if (this.queue.length < 2 && waited < SOLO_WAIT_MS) return;
     const group = this.queue.slice(0, GROUP_SIZE);
     this.queue = this.queue.slice(group.length);
-    const code = registerRoom(freshCode());
+    const code = registerRoom(safeFreshCode());
     const conns = this.getConnections();
     for (const entry of group) {
       const conn = conns.find((c) => c.id === entry.connId);
@@ -385,6 +411,7 @@ class LocalRelayRoom extends LocalActor {
       connId: p.connId || p.id,
       id: p.id || p.connId,
       userId: p.userId || null,
+      profileImage: p.profileImage || null,
       name: cleanName(p.name) || (p.isBot ? "Bot" : ""),
       score: p.score ?? 0,
       isHost: Boolean(p.joined && !p.isBot && (p.connId || p.id) === this.state.hostConnId),
@@ -501,6 +528,7 @@ class LocalRelayRoom extends LocalActor {
         id: p.id,
         connId: p.connId,
         userId: p.userId || null,
+        profileImage: p.profileImage || null,
         name: cleanName(p.name),
         seat: p.seat,
         score: p.score ?? 0,
@@ -903,6 +931,7 @@ class LocalRelayRoom extends LocalActor {
         id: conn.id,
         connId: conn.id,
         seat: typeof existing?.seat === "number" ? existing.seat : this._allocateSeatNum(),
+        profileImage: cleanProfileImage(msg.player?.profileImage ?? msg.profileImage, existing?.profileImage),
         name,
         joined: true,
         score: existing?.score ?? 0,
@@ -943,6 +972,7 @@ class LocalRelayRoom extends LocalActor {
         seat,
         deviceId: msg.deviceId || existing?.deviceId || null,
         userId: msg.userId || existing?.userId || null,
+        profileImage: cleanProfileImage(msg.player?.profileImage ?? msg.profileImage, existing?.profileImage),
         name: name || existing?.name || "",
         joined: true,
         score: existing?.score ?? 0,
@@ -978,6 +1008,7 @@ class LocalRelayRoom extends LocalActor {
         connId: conn.id,
         seat: typeof existing?.seat === "number" ? existing.seat : this._allocateSeatNum(),
         deviceId: deviceId || existing?.deviceId || null,
+        profileImage: cleanProfileImage(msg.profileImage, existing?.profileImage),
         name,
         joined: Boolean(name),
         score: existing?.score ?? 0,
