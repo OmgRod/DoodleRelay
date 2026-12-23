@@ -644,6 +644,54 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           }
         }
 
+        // ── Notifications ──
+        if (path === "notifications") {
+          if (!user) return errorResponse("Unauthorized", 401);
+          const db = await getPrisma();
+          const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+          const [invites, notifications, unread] = await Promise.all([
+            db.GameInvite.findMany({
+              where: {
+                toUserId: user.id,
+                created_at: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+              },
+              include: { fromUser: { select: { id: true, full_name: true, profileImage: true } } },
+              orderBy: { created_at: "desc" },
+              take: 20,
+            }),
+            db.notification.findMany({
+              where: { userId: user.id, created_at: { gte: since } },
+              include: { actor: { select: { id: true, full_name: true, profileImage: true } } },
+              orderBy: { created_at: "desc" },
+              take: 40,
+            }),
+            db.notification.count({
+              where: { userId: user.id, read: false, created_at: { gte: since } },
+            }),
+          ]);
+          return json({
+            invites: invites.map((inv) => ({
+              id: inv.id,
+              roomCode: inv.roomCode,
+              fromName: inv.fromUser?.full_name || "Friend",
+              fromUserId: inv.fromUserId,
+              fromProfileImage: inv.fromUser?.profileImage,
+              created_at: inv.created_at,
+            })),
+            notifications: notifications.map((n) => ({
+              id: n.id,
+              type: n.type,
+              refId: n.refId,
+              read: n.read,
+              created_at: n.created_at,
+              actorId: n.actorId,
+              actorName: n.actor?.full_name || "Someone",
+              actorProfileImage: n.actor?.profileImage || "",
+            })),
+            unread,
+          });
+        }
+
         return errorResponse("Not found", 404);
       },
 
@@ -1149,54 +1197,6 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               .catch(() => {});
           }
           return json({ ok: true });
-        }
-
-        // ── Notifications ──
-        if (path === "notifications") {
-          const user = await getSessionUser(request);
-          if (!user) return errorResponse("Unauthorized", 401);
-          const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-          const [invites, notifications, unread] = await Promise.all([
-            db.GameInvite.findMany({
-              where: {
-                toUserId: user.id,
-                created_at: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
-              },
-              include: { fromUser: { select: { id: true, full_name: true, profileImage: true } } },
-              orderBy: { created_at: "desc" },
-              take: 20,
-            }),
-            db.notification.findMany({
-              where: { userId: user.id, created_at: { gte: since } },
-              include: { actor: { select: { id: true, full_name: true, profileImage: true } } },
-              orderBy: { created_at: "desc" },
-              take: 40,
-            }),
-            db.notification.count({
-              where: { userId: user.id, read: false, created_at: { gte: since } },
-            }),
-          ]);
-          return json({
-            invites: invites.map((inv) => ({
-              id: inv.id,
-              roomCode: inv.roomCode,
-              fromName: inv.fromUser?.full_name || "Friend",
-              fromUserId: inv.fromUserId,
-              fromProfileImage: inv.fromUser?.profileImage,
-              created_at: inv.created_at,
-            })),
-            notifications: notifications.map((n) => ({
-              id: n.id,
-              type: n.type,
-              refId: n.refId,
-              read: n.read,
-              created_at: n.created_at,
-              actorId: n.actorId,
-              actorName: n.actor?.full_name || "Someone",
-              actorProfileImage: n.actor?.profileImage || "",
-            })),
-            unread,
-          });
         }
 
         // ── MCP respond ──

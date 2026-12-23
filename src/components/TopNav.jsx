@@ -152,6 +152,7 @@ export default function TopNav() {
   };
 
   const badgeCount = invites.length + unread;
+  const badgeLabel = badgeCount > 99 ? "99+" : String(badgeCount);
   const items = [
     ...invites.map((inv) => ({ kind: "invite", id: inv.id, at: new Date(inv.created_at || 0).getTime(), data: inv })),
     ...notifs.map((n) => ({ kind: "notif", id: n.id, at: new Date(n.created_at || 0).getTime(), data: n })),
@@ -185,7 +186,7 @@ export default function TopNav() {
                 <Bell className="h-4 w-4" />
                 {badgeCount > 0 && (
                   <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-                    {badgeCount}
+                    {badgeLabel}
                   </span>
                 )}
               </button>
@@ -300,7 +301,7 @@ export default function TopNav() {
               <Bell className="h-4 w-4" />
               {badgeCount > 0 && (
                 <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-                  {badgeCount}
+                  {badgeLabel}
                 </span>
               )}
             </button>
