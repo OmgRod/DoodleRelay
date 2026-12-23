@@ -13,8 +13,8 @@ export const Route = createFileRoute("/u/$id")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Player Profile — Doodle Relay" },
-      { property: "og:title", content: "Player Profile — Doodle Relay" },
+      { title: "Player Profile - Doodle Relay" },
+      { property: "og:title", content: "Player Profile - Doodle Relay" },
       { property: "og:description", content: "View this player's doodles and game stats on Doodle Relay." },
       { property: "og:type", content: "profile" },
       { name: "twitter:card", content: "summary" },

@@ -15,7 +15,7 @@ export const Route = createFileRoute("/doodle/$id")({
   ssr: false,
   head: ({ loaderData }) => {
     const d = loaderData?.doodle;
-    const title = d?.prompt ? `“${d.prompt}” — Doodle Relay` : "Doodle Replay — Doodle Relay";
+    const title = d?.prompt ? `“${d.prompt}” - Doodle Relay` : "Doodle Replay - Doodle Relay";
     const descParts = [];
     if (d?.player_name) descParts.push(`Drawn by ${d.player_name}`);
     if (d?.guess) descParts.push(`Guessed: “${d.guess}”`);

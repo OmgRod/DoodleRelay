@@ -12,7 +12,7 @@ const PAGE_SIZE = 30;
 
 export const Route = createFileRoute("/explore")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Explore Doodles — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Explore Doodles - Doodle Relay" }] }),
   component: ExplorePage,
 });
 

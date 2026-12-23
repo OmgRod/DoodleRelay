@@ -305,7 +305,7 @@ export default function Lobby({ code, state, send }) {
           </span>
         </div>
         <p className="mt-2 text-sm text-ink/50">
-          Share it however you like — everyone plays in the same room. The invite link is also in
+          Share it however you like - everyone plays in the same room. The invite link is also in
           the top bar.
         </p>
 
@@ -712,7 +712,7 @@ export default function Lobby({ code, state, send }) {
           <h2 className="font-display text-lg font-semibold text-ink">How it works</h2>
           <ol className="mt-4 space-y-4">
             {[
-              "Everyone writes a prompt — or pinches one of ours.",
+              "Everyone writes a prompt - or pinches one of ours.",
               "You draw the prompt you get, then the drawings get passed on.",
               "The next player guesses what it is, and someone draws that guess.",
               "Keep going until the books come home. Then we reveal the wreckage.",
@@ -730,7 +730,7 @@ export default function Lobby({ code, state, send }) {
         <div className="rounded-3xl border border-ink/10 bg-white p-6">
           <h2 className="font-display text-lg font-semibold text-ink">First time?</h2>
           <p className="mt-2 text-sm leading-relaxed text-ink/60">
-            No drawing skills required — in fact, worse drawings make it funnier. Two players
+            No drawing skills required - in fact, worse drawings make it funnier. Two players
             minimum, twelve maximum. One game takes about ten minutes.
           </p>
         </div>

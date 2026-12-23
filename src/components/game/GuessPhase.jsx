@@ -17,7 +17,7 @@ export default function GuessPhase({ state, assignment, send }) {
     const clean = text.replace(/\s+/g, " ").trim();
     if (!clean) return;
     if (hasProfanity(clean)) {
-      setError("Please keep it clean — remove offensive words.");
+      setError("Please keep it clean - remove offensive words.");
       return;
     }
     setError("");
@@ -58,7 +58,7 @@ export default function GuessPhase({ state, assignment, send }) {
         />
         {error && <p className="mt-1.5 text-xs font-medium text-berry">{error}</p>}
         <p className="mt-1.5 hidden text-xs text-ink/45 sm:block">
-          Best guess wins — nonsense is allowed.
+          Best guess wins - nonsense is allowed.
         </p>
       </div>
       <WaitingPanel seats={state.seats} label="Guess sent" />

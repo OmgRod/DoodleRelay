@@ -15,7 +15,7 @@ class NotRegisteredError extends Error {}
  * router context (the QueryClient's cached `authQuery`, shared with useAuth()), so a
  * child's loader never runs as an anonymous visitor. Signed out → /login with the way
  * back; signed in but not a user of this app → the not-registered screen. Children read
- * the visitor with `Route.useRouteContext().user`. `ssr: false` — the server is anonymous,
+ * the visitor with `Route.useRouteContext().user`. `ssr: false` - the server is anonymous,
  * so these pages render in the browser only, and children inherit that.
  */
 export async function requireSignedIn({ context, location }) {

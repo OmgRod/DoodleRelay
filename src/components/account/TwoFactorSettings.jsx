@@ -226,7 +226,7 @@ export default function TwoFactorSettings() {
                   <div className="text-sm font-semibold">Authenticator app</div>
                   <div className={`text-xs ${status.totpEnabled ? "font-medium text-emerald-500" : "text-muted-foreground"}`}>
                     {status.totpEnabled
-                      ? "Enabled — a 6-digit code is required at sign-in."
+                      ? "Enabled - a 6-digit code is required at sign-in."
                       : "Use Google Authenticator, Aegis, 1Password or any TOTP app."}
                   </div>
                 </div>
@@ -295,7 +295,7 @@ export default function TwoFactorSettings() {
                     <div className="text-sm font-semibold">Email codes</div>
                     <div className={`text-xs ${status.emailEnabled ? "font-medium text-emerald-500" : "text-muted-foreground"}`}>
                       {status.emailEnabled
-                        ? "Enabled — a 6-digit code is emailed to you at sign-in."
+                        ? "Enabled - a 6-digit code is emailed to you at sign-in."
                         : "Get a 6-digit code at your account email address."}
                     </div>
                   </div>

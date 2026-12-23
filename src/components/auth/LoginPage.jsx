@@ -59,7 +59,7 @@ async function post(path, body) {
 }
 
 // The /login page. ?returnTo= (or the platform's ?from_url=) is where the visitor
-// goes after signing in — the login gate and the MCP consent page send people here with it.
+// goes after signing in - the login gate and the MCP consent page send people here with it.
 export function LoginPage() {
   const returnTo = safeReturnTo();
   const [email, setEmail] = useState("");

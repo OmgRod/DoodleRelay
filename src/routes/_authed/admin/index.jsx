@@ -5,7 +5,7 @@ import { can } from "@/lib/permissions";
 
 export const Route = createFileRoute("/_authed/admin/")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Admin Portal — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Admin Portal - Doodle Relay" }] }),
   component: AdminPortalPage,
 });
 
@@ -38,7 +38,7 @@ function AdminPortalPage() {
     <div className="min-h-screen bg-background">
       <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
         <Link
-          to="/account"
+          to="/account/settings"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-ink/55 transition hover:text-ink"
         >
           <ArrowLeft className="h-4 w-4" /> Account

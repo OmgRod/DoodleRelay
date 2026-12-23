@@ -6,18 +6,18 @@ The project is a full web app with accounts, progression, a Points Shop, an affi
 
 ## Features
 
-- **Multiplayer rooms** — create or quick-join a room, share a room link, and play with live WebSocket updates. Includes host controls, preset draw/guess timers, extra closing pass, and an untimed mode.
-- **Game modes** — Normal, Score, Animation, Secret Saboteur, and Spot the Bot.
-- **Score mode** — correct guesses and close guesses earn full or partial points using Levenshtein-based fuzzy matching. Bots guess from the drawing only, never from the hidden prompt. Score points also add to the signed-in player's account Points.
-- **Gameplay modifiers** — Invisible Ink, One-Line Challenge, No Undo/Clear, Shaky Brush, Mirror Mode, Cursed Timer, custom round timers, custom prompt lists, and unlocked prompt packs.
-- **Reveal and sharing** — final chain reveal with live emoji reactions, end-of-round voting for Best Drawing and Funniest Guess, crowns, and one-click chain image export (Copy Image / Download PNG).
-- **Solo Endless** — a single-player "guess the bot's doodle" streak mode served from the local doodle cache. Close guesses earn partial credit and partial rewards.
-- **Accounts and profiles** — local email/password accounts with email verification, optional Google/GitHub/Discord OAuth, TOTP/passkey/email MFA, public/friends/private profiles, follows and friends, notifications, and public profiles that show level, XP, Points, crowns, titles and frames according to the player's stats privacy setting.
-- **Progression and Points Shop** — earn XP, Points and crowns from matches, votes, daily first matches, Solo Endless and friends. Level milestones unlock titles, frames and Point multipliers. Spend Points on themes (Light, Dark, Retro, Pastel, OLED), brush palettes, avatar frames, titles, emoji packs and prompt packs. Level-only rewards are marked **Off sale**.
-- **Affiliate program** — every signed-in player can create an invite link from Account Settings. New accounts that sign up with the link and verify their email give both players +1000 XP and +500 Points, for up to 5 rewarded friends per account. Self-referrals, same-email signups, same-network alt accounts and duplicate accounts are rejected.
-- **Sound effects** — synthesized pop, scribble, timer tick and win sounds with a mute toggle.
-- **Explore and admin** — browse public doodles, search players, like and report content, and manage users, doodles, reports and showcase metadata in the admin panel.
-- **Retro client** — an ES5 fallback client at `/retro` for older browsers and devices such as the Nintendo 3DS.
+- **Multiplayer rooms** - create or quick-join a room, share a room link, and play with live WebSocket updates. Includes host controls, preset draw/guess timers, extra closing pass, and an untimed mode.
+- **Game modes** - Normal, Score, Animation, Secret Saboteur, and Spot the Bot.
+- **Score mode** - correct guesses and close guesses earn full or partial points using Levenshtein-based fuzzy matching. Bots guess from the drawing only, never from the hidden prompt. Score points also add to the signed-in player's account Points.
+- **Gameplay modifiers** - Invisible Ink, One-Line Challenge, No Undo/Clear, Shaky Brush, Mirror Mode, Cursed Timer, custom round timers, custom prompt lists, and unlocked prompt packs.
+- **Reveal and sharing** - final chain reveal with live emoji reactions, end-of-round voting for Best Drawing and Funniest Guess, crowns, and one-click chain image export (Copy Image / Download PNG).
+- **Solo Endless** - a single-player "guess the bot's doodle" streak mode served from the local doodle cache. Close guesses earn partial credit and partial rewards.
+- **Accounts and profiles** - local email/password accounts with email verification, optional Google/GitHub/Discord OAuth, TOTP/passkey/email MFA, public/friends/private profiles, follows and friends, notifications, and public profiles that show level, XP, Points, crowns, titles and frames according to the player's stats privacy setting.
+- **Progression and Points Shop** - earn XP, Points and crowns from matches, votes, daily first matches, Solo Endless and friends. Level milestones unlock titles, frames and Point multipliers. Spend Points on themes (Light, Dark, Retro, Pastel, OLED), brush palettes, avatar frames, titles, emoji packs and prompt packs. Level-only rewards are marked **Off sale**.
+- **Affiliate program** - every signed-in player can share an invite link from the Affiliate & Points tab. New accounts that sign up with the link or enter the invite code on the signup screen and verify their email give both players +1000 XP and +500 Points, for up to 5 rewarded friends per account. Self-referrals, same-email signups, same-network alt accounts and duplicate accounts are rejected.
+- **Sound effects** - synthesized pop, scribble, timer tick and win sounds with a mute toggle.
+- **Explore and admin** - browse public doodles, search players, like and report content, and manage users, doodles, reports and showcase metadata in the admin panel.
+- **Retro client** - an ES5 fallback client at `/retro` for older browsers and devices such as the Nintendo 3DS.
 
 ## Stack
 
@@ -60,10 +60,10 @@ docker compose up -d --build
 
 Services started:
 
-- `app` — the web app on `http://localhost:3001` (container port 3000)
-- `postgres` — PostgreSQL on `localhost:5432`, data in the `postgres_data` volume
-- `ai-server` — drawing/guessing API on `http://localhost:7865`
-- `nginx` — reverse proxy on `http://localhost:3080` and `https://localhost:3443`
+- `app` - the web app on `http://localhost:3001` (container port 3000)
+- `postgres` - PostgreSQL on `localhost:5432`, data in the `postgres_data` volume
+- `ai-server` - drawing/guessing API on `http://localhost:7865`
+- `nginx` - reverse proxy on `http://localhost:3080` and `https://localhost:3443`
 
 The app container runs `prisma db push` at startup, so the database schema stays in sync with `prisma/schema.prisma`. Uploaded/generated data lives in the Docker volumes. To apply the committed migrations manually instead, run `npx prisma migrate deploy` against your database.
 
@@ -113,7 +113,11 @@ The Node server expects PostgreSQL and the AI server to be reachable. If you cha
 | `/u/$id` | Player profile with level, XP, Points, crowns and stats |
 | `/solo` | Solo Endless mode |
 | `/shop` | Points Shop |
-| `/account` | Account settings, doodles, liked doodles, affiliate link |
+| `/account` | Redirects to `/account/settings` |
+| `/account/settings` | Profile, privacy, appearance, connected accounts, MFA, password and account deletion |
+| `/account/doodles` | Saved doodles, game stats, download/delete doodles |
+| `/account/likes` | Liked doodles (private list) |
+| `/account/affiliate` | Level/Points overview and affiliate sharing tools |
 | `/admin` | Admin panel (roles/permissions required) |
 | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/mfa` | Auth pages (`/register?ref=CODE` applies an affiliate invite) |
 | `/retro` | Legacy retro client |
@@ -125,16 +129,16 @@ The API lives under `/api/base44/auth/*` (auth, profile, progression, shop, affi
 
 - Reward amounts are fixed in `src/lib/progression.js` and applied on the server for match rewards and Solo Endless. Match rewards are deduplicated per user and match.
 - Score mode uses `src/lib/matchScore.js`: exact or very close answers get full points, matching key words or similar full phrases get partial points, and unrelated answers get zero. Bots only ever receive drawing strokes when guessing.
-- Affiliate links look like `/register?ref=CODE`. A referral is recorded at signup and rewarded only after the new account verifies its email. Each referrer is capped at 5 rewarded referrals, and self-referrals, same-email accounts and same-network alt accounts are rejected. Signup IP addresses are stored only as a salted hash for this check.
+- Affiliate links look like `/register?ref=CODE`, or a friend can enter your invite code with the discreet "Have an invite code?" field on the signup screen. A referral is recorded at signup and rewarded only after the new account verifies its email. Each referrer is capped at 5 rewarded referrals, and self-referrals, same-email accounts and same-network alt accounts are rejected. Signup IP addresses are stored only as a salted hash for this check.
 
 ## AI server
 
 `ai-server/main.py` exposes:
 
-- `POST /draw` — draw a sketch for a prompt; optional `style=lazy|tryhard` changes the cached stroke count used for bot personalities.
-- `POST /guess` — guess a doodle from its strokes.
-- `GET /cache/random` — random cached prompt.
-- `GET /cache/random-doodle` — random cached prompt and strokes for Solo Endless.
+- `POST /draw` - draw a sketch for a prompt; optional `style=lazy|tryhard` changes the cached stroke count used for bot personalities.
+- `POST /guess` - guess a doodle from its strokes.
+- `GET /cache/random` - random cached prompt.
+- `GET /cache/random-doodle` - random cached prompt and strokes for Solo Endless.
 
 The cache lives in `ai-server/doodle_cache/` and is built/packed by the scripts in that folder. The server runs with `uvicorn` in Docker on port 7865.
 

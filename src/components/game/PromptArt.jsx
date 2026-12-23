@@ -41,7 +41,7 @@ export default function PromptArt() {
         Give someone something ridiculous to draw.
       </h2>
       <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink/55">
-        Short and silly beats clever — it has to survive being drawn badly.
+        Short and silly beats clever - it has to survive being drawn badly.
       </p>
     </div>
   );

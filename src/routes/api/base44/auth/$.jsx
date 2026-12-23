@@ -1253,7 +1253,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             (typeof body.full_name === "string" && hasProfanity(body.full_name)) ||
             (typeof body.bio === "string" && hasProfanity(body.bio))
           ) {
-            return errorResponse("Please keep your name and bio clean — remove offensive words.");
+            return errorResponse("Please keep your name and bio clean - remove offensive words.");
           }
           const data = {};
           if (typeof body.full_name === "string") data.full_name = body.full_name.trim().slice(0, 60);
@@ -1492,7 +1492,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             return errorResponse("Invalid report");
           }
           if (hasProfanity(reason)) {
-            return errorResponse("Please keep your report clean — remove offensive words.");
+            return errorResponse("Please keep your report clean - remove offensive words.");
           }
           const report = await db.Report.create({
             data: { targetType, targetId, reason, reporterId: user.id },

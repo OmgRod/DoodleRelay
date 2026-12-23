@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/_authed/admin/users")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Admin Users — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Admin Users - Doodle Relay" }] }),
   loader: ({ context }) => {
     let q = undefined, page = 1, pageSize = 50;
     try {

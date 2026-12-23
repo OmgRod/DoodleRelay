@@ -25,7 +25,7 @@ import {
 
 export const Route = createFileRoute("/shop")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Points Shop — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Points Shop - Doodle Relay" }] }),
   component: ShopPage,
 });
 
@@ -209,7 +209,7 @@ function ShopPage() {
         </div>
 
         <Link
-          to="/account"
+          to="/account/affiliate"
           className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-grape/30 bg-gradient-to-r from-grape/10 via-sunny/15 to-berry/10 px-4 py-3 text-xs font-semibold text-ink transition hover:border-grape/60"
         >
           <span className="flex items-center gap-2">
@@ -289,8 +289,8 @@ function ShopPage() {
                         ? "Free default"
                         : offSale
                           ? lockedByLevel
-                            ? `Off sale — unlocks at level ${item.level}`
-                            : `Off sale — level ${item.level} reward`
+                            ? `Off sale - unlocks at level ${item.level}`
+                            : `Off sale - level ${item.level} reward`
                           : `${item.price} Points`}
                     </p>
                   </div>

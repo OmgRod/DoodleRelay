@@ -15,7 +15,7 @@ import { hasProfanity } from "@/lib/profanity";
 
 export const Route = createFileRoute("/_authed/admin/showcase")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Admin Showcase — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Admin Showcase - Doodle Relay" }] }),
   loader: async () => {
     const [res, userRes] = await Promise.all([
       base44.entities.ShowcaseDoodle.list("-created_date", 30).catch(() => ({ items: [] })),
@@ -67,7 +67,7 @@ function AdminShowcasePage() {
       return;
     }
     if (hasProfanity(prompt) || hasProfanity(guess)) {
-      toast.error("Please keep the prompt and guess clean — remove offensive words.");
+      toast.error("Please keep the prompt and guess clean - remove offensive words.");
       return;
     }
     setSaving(true);
@@ -117,7 +117,7 @@ function AdminShowcasePage() {
     if (entered === null) return;
     const finalGuess = entered.trim() || d.prompt || "A mystery doodle";
     if (hasProfanity(finalGuess)) {
-      toast.error("Please keep the guess clean — remove offensive words.");
+      toast.error("Please keep the guess clean - remove offensive words.");
       return;
     }
     try {
@@ -146,7 +146,7 @@ function AdminShowcasePage() {
       return;
     }
     if (hasProfanity(editPrompt) || hasProfanity(editGuess)) {
-      toast.error("Please keep the prompt and guess clean — remove offensive words.");
+      toast.error("Please keep the prompt and guess clean - remove offensive words.");
       return;
     }
     setSavingEdit(true);

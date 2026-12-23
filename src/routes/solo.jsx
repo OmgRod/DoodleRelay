@@ -12,7 +12,7 @@ import { scoreGuessMatch } from "@/lib/matchScore";
 
 export const Route = createFileRoute("/solo")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Solo Endless — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Solo Endless - Doodle Relay" }] }),
   component: SoloPage,
 });
 
@@ -164,7 +164,7 @@ function SoloPage() {
             <h1 className="font-display text-3xl font-bold text-ink">Solo Endless</h1>
             <p className="mt-1 text-sm text-ink/55">
               Guess the bot&apos;s doodle to keep your streak alive. Close answers get partial credit and
-              partial rewards — for example, naming the key subject still counts.
+              partial rewards - for example, naming the key subject still counts.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -244,7 +244,7 @@ function SoloPage() {
                   >
                     <p className="font-display text-lg font-semibold text-ink">
                       {result.partial
-                        ? "Close enough — partial credit!"
+                        ? "Close enough - partial credit!"
                         : result.ok
                           ? "Correct!"
                           : result.skipped
@@ -264,7 +264,7 @@ function SoloPage() {
                     )}
                     {result.ok && !user && (
                       <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-ink/70">
-                        <Star className="h-3.5 w-3.5" /> Guest reward pending — sign in to save it.
+                        <Star className="h-3.5 w-3.5" /> Guest reward pending - sign in to save it.
                         <button type="button" onClick={navigateToLogin} className="text-berry underline">
                           Sign in
                         </button>

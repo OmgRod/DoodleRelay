@@ -22,7 +22,7 @@ export default function AccountLink({ compact = false }) {
   if (compact) {
     return (
       <Link
-        to="/account"
+        to="/account/settings"
         aria-label="Your account"
         className={`grid place-items-center rounded-full shrink-0 transition ${user.profileImage ? "border border-ink/15 bg-white" : "bg-grape text-white"}`}
       >
@@ -33,7 +33,7 @@ export default function AccountLink({ compact = false }) {
 
   return (
     <Link
-      to="/account"
+      to="/account/settings"
       className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-2 py-1.5 text-xs font-semibold text-ink/70 transition hover:border-ink/35 hover:text-ink"
     >
       <UserAvatar profileImage={user.profileImage} name={name} size={5} className="h-5 w-5" />

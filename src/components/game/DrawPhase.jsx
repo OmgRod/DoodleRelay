@@ -122,7 +122,7 @@ export default function DrawPhase({ state, assignment, send, code }) {
         </div>
       )}
       <p className="hidden text-sm leading-relaxed text-ink/50 lg:block">
-        No letters or numbers — just drawing. A scribble counts.
+        No letters or numbers - just drawing. A scribble counts.
         {user ? " This one gets saved to your doodles." : ""}
       </p>
       <WaitingPanel seats={state.seats} label="Doodle sent" />

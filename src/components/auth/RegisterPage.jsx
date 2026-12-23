@@ -54,14 +54,22 @@ export function RegisterPage() {
   const [confirmationToken, setConfirmationToken] = useState(null);
   const [breached, setBreached] = useState(false);
   const [refCode, setRefCode] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
+  const [showInvite, setShowInvite] = useState(false);
   const appInfo = useAppInfo();
   const authConfig = appInfo?.auth_config;
   const rules = passwordRules(appInfo?.password_policy, password);
 
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get("ref");
-    if (raw) setRefCode(raw.trim().toUpperCase().slice(0, 32));
+    if (raw) {
+      const clean = raw.trim().toUpperCase().slice(0, 32);
+      setRefCode(clean);
+      setInviteCode(clean);
+    }
   }, []);
+
+  const activeRef = (refCode || inviteCode).trim().toUpperCase().slice(0, 32);
 
   async function register(e) {
     e.preventDefault();
@@ -76,7 +84,7 @@ export function RegisterPage() {
     }
     setBusy(true);
     try {
-      const result = await base44.auth.register({ email, password, ref: refCode || undefined });
+      const result = await base44.auth.register({ email, password, ref: activeRef || undefined });
       setBreached(Boolean(result?.password_breached));
       setStep("otp");
     } catch (err) {
@@ -191,7 +199,7 @@ export function RegisterPage() {
           <p className="mb-4 text-sm text-muted-foreground">
             We sent a 6-digit code to <span className="font-medium text-foreground">{email}</span>.
           </p>
-          {refCode && (
+          {activeRef && (
             <p className="mb-4 rounded-xl border border-sunny/60 bg-sunny/15 p-3 text-xs text-ink/75">
               Verify your email to claim your invite bonus: +{AFFILIATE_REWARD.xp} XP and +{AFFILIATE_REWARD.points} Points.
             </p>
@@ -231,7 +239,7 @@ export function RegisterPage() {
         </>
       )}
       <AuthError>{error}</AuthError>
-      {refCode && (
+      {activeRef && (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-sunny/60 bg-sunny/15 p-3 text-xs text-ink/75">
           <Gift className="mt-0.5 h-4 w-4 shrink-0 text-grape" />
           <span>
@@ -263,6 +271,45 @@ export function RegisterPage() {
             <Input id="register-confirm" type="password" autoComplete="new-password" placeholder="••••••••" value={confirm} onChange={(e) => setConfirm(e.target.value)} className="h-12 pl-10" disabled={busy} required />
           </div>
         </div>
+        {refCode && !showInvite ? (
+          <p className="text-[0.7rem] text-muted-foreground">
+            Invite code <span className="font-mono font-semibold text-foreground">{refCode}</span> applied.{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setRefCode("");
+                setShowInvite(true);
+              }}
+              className="underline hover:text-foreground"
+            >
+              Change
+            </button>
+          </p>
+        ) : showInvite ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="register-invite" className="text-xs font-normal text-muted-foreground">
+              Invite code (optional)
+            </Label>
+            <Input
+              id="register-invite"
+              type="text"
+              autoComplete="off"
+              placeholder="Friend's invite code"
+              value={inviteCode}
+              onChange={(e) => setInviteCode(e.target.value.toUpperCase().slice(0, 32))}
+              className="h-10 font-mono text-sm uppercase"
+              disabled={busy}
+            />
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowInvite(true)}
+            className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            Have an invite code?
+          </button>
+        )}
         <SubmitButton busy={busy} busyLabel="Creating account...">
           Create account
         </SubmitButton>

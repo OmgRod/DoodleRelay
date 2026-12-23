@@ -26,7 +26,7 @@ export default function NameGate({ code, onJoin }) {
     const clean = name.replace(/\s+/g, " ").trim().slice(0, 16);
     if (!clean) return;
     if (hasProfanity(clean)) {
-      setError("Please keep it clean — remove offensive words.");
+      setError("Please keep it clean - remove offensive words.");
       return;
     }
     setError("");

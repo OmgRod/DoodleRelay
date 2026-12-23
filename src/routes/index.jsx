@@ -10,7 +10,7 @@ import { AFFILIATE_MAX, AFFILIATE_REWARD } from "@/lib/progression";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Home — Doodle Relay" },
+      { title: "Home - Doodle Relay" },
       {
         name: "description",
         content:
@@ -78,7 +78,7 @@ function Home() {
               </h1>
               <p className="mt-6 max-w-lg text-lg leading-relaxed text-ink/65">
                 Everyone writes a prompt, then the drawings get passed around.
-                By the end nobody knows what the original was — that's the fun
+                By the end nobody knows what the original was - that's the fun
                 part.
               </p>
 
@@ -106,7 +106,7 @@ function Home() {
               <p className="mt-5 flex max-w-lg items-start gap-2 text-sm text-ink/50">
                 <Smartphone className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  Guests jump in instantly — no sign-up needed. Phones, tablets and laptops all play
+                  Guests jump in instantly - no sign-up needed. Phones, tablets and laptops all play
                   together. Signing in unlocks XP, Points, custom themes, saved doodles and shop rewards.
                 </span>
               </p>
@@ -124,7 +124,7 @@ function Home() {
                   <ShoppingBag className="h-3.5 w-3.5" /> Points Shop
                 </Link>
                 <Link
-                  to="/account"
+                  to="/account/affiliate"
                   className="inline-flex items-center gap-1.5 rounded-full border border-grape/30 bg-grape/10 px-3 py-1.5 text-xs font-semibold text-ink/80 transition hover:border-grape/60 hover:text-ink"
                 >
                   <Gift className="h-3.5 w-3.5 text-grape" /> Invite friends: +{AFFILIATE_REWARD.xp} XP +{AFFILIATE_REWARD.points} pts each

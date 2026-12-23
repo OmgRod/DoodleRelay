@@ -85,7 +85,7 @@ export default function RevealStep({
           </>
         ) : (
           <p className="mt-1.5 font-display text-base font-semibold leading-snug text-ink sm:text-lg">
-            “{page.text || "—"}”
+            “{page.text || "-"}”
           </p>
         )}
       </motion.div>

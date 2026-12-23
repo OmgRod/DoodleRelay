@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { deleteGameRecord, clearGameRecords } from "@/lib/server-fns";
 
 function formatWhen(when) {
-  if (!when) return "—";
+  if (!when) return "-";
   const d = new Date(when);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "-";
   return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
@@ -81,8 +81,8 @@ export default function RecentGames({ games }) {
           <tbody>
             {list.map((game) => (
               <tr key={game.id} className="border-b border-ink/5 last:border-0">
-                <td className="px-4 py-2.5 font-mono font-semibold text-ink">{game.code || "—"}</td>
-                <td className="px-4 py-2.5 text-ink">{game.player || "—"}</td>
+                <td className="px-4 py-2.5 font-mono font-semibold text-ink">{game.code || "-"}</td>
+                <td className="px-4 py-2.5 text-ink">{game.player || "-"}</td>
                 <td className="px-4 py-2.5 text-ink">{game.players}</td>
                 <td className="px-4 py-2.5 text-ink">{game.rounds}</td>
                 <td className="px-4 py-2.5 text-ink/60">{formatWhen(game.when)}</td>

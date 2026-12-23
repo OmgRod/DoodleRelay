@@ -1,5 +1,5 @@
 /**
- * @base44/vite-plugin shim — local development replacement.
+ * @base44/vite-plugin shim - local development replacement.
  *
  * The real plugin wires up Base44's builder hooks (HMR, navigation, analytics,
  * visual edit agent) and serves the `base44:document` virtual module. Locally we

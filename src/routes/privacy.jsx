@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import TopNav from "@/components/TopNav";
 
 export const Route = createFileRoute("/privacy")({
-  head: () => ({ meta: [{ title: "Privacy Policy — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Privacy Policy - Doodle Relay" }] }),
   component: PrivacyPage,
 });
 

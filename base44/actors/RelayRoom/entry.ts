@@ -12,7 +12,7 @@ const BOT_NAMES = [
 ];
 
 /* ------------------------------------------------------------------ *
- * Prompts. [text, recipe] — recipe is the bot doodle that goes with it.
+ * Prompts. [text, recipe] - recipe is the bot doodle that goes with it.
  * ------------------------------------------------------------------ */
 const PROMPTS = [
   ['A cat wearing a party hat', 'cat'],
@@ -145,7 +145,7 @@ function randomPrompt(exclude) {
 }
 
 /* ------------------------------------------------------------------ *
- * Bot doodles — procedural strokes in normalised 0..1 space,
+ * Bot doodles - procedural strokes in normalised 0..1 space,
  * drawn on a 100 x 75 design grid (4:3, same shape as the board).
  * ------------------------------------------------------------------ */
 const R = Math.PI;
@@ -620,7 +620,7 @@ function normalizeText(value) {
     .replace(/^(a|an|the)\s+/, '');
 }
 
-/** Copies a frame with a small offset — a bot's incremental motion change. */
+/** Copies a frame with a small offset - a bot's incremental motion change. */
 function nudgeStrokes(strokes, dx, dy) {
   return (Array.isArray(strokes) ? strokes : []).map((stroke) => ({
     c: stroke.c,
@@ -706,7 +706,7 @@ export default class RelayRoom extends Actor {
     return base + (base > 0 && st.settings.closingStep ? 1 : 0);
   }
 
-  /** At relay step `turn` (0-based) player i carries album (i - turn - 1) mod N — never their own. */
+  /** At relay step `turn` (0-based) player i carries album (i - turn - 1) mod N - never their own. */
   albumIndexFor(playerIndex, turn) {
     const count = this.state.seats.length;
     if (count < 1) return 0;
@@ -934,7 +934,7 @@ export default class RelayRoom extends Actor {
       case 'start': {
         if (!isHost || st.phase !== 'lobby') return;
         if (st.seats.length < 2) {
-          conn.send({ type: 'error', message: 'You need at least two players — add a bot to fill a seat.' });
+          conn.send({ type: 'error', message: 'You need at least two players - add a bot to fill a seat.' });
           return;
         }
         if (st.seats.some((s) => !s.isBot && !s.name)) {
@@ -1449,7 +1449,7 @@ export default class RelayRoom extends Actor {
           kind: 'draw',
           prompt: '',
           stageLabel: 'Frame 1',
-          stageValue: 'Draw anything you like — it starts the loop',
+          stageValue: 'Draw anything you like - it starts the loop',
           deadline: st.deadline,
           done: !!seed,
           mine: (seed && seed.strokes) || [],

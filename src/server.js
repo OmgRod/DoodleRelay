@@ -242,7 +242,7 @@ server.on("upgrade", async (request, socket, head) => {
         return;
       }
       // All connections to the same room must share ONE actor instance.
-      // `connect()` uses instanceKey "default" within this room's host — never the
+      // `connect()` uses instanceKey "default" within this room's host - never the
       // per-connection id, which would give every window its own isolated actor.
       const actorConn = await RelayRoom(roomCode).connect();
       wss.handleUpgrade(request, socket, head, (ws) =>

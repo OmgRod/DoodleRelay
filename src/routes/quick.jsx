@@ -4,7 +4,7 @@ import useQuickJoin from "@/lib/relay/useQuickJoin";
 
 export const Route = createFileRoute("/quick")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Quick Join — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Quick Join - Doodle Relay" }] }),
   component: QuickJoinPage,
 });
 
@@ -25,7 +25,7 @@ function QuickJoinPage() {
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-ink/55">
           {waiting > 1
-            ? `${waiting} players waiting — we'll open the room as soon as you're all here.`
+            ? `${waiting} players waiting - we'll open the room as soon as you're all here.`
             : "You're first in the queue. We'll open a room in a moment if nobody else turns up."}
         </p>
         <Link

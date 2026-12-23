@@ -14,7 +14,7 @@ export default function WaitingPanel({ seats, label }) {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-berry/70" />
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-berry" />
             </span>
-            {label} — waiting on {pending.length}
+            {label} - waiting on {pending.length}
           </>
         ) : (
           <span className="animate-in zoom-in-95 text-minty">Everyone&apos;s in!</span>

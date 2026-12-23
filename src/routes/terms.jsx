@@ -3,7 +3,7 @@ import TopNav from "@/components/TopNav";
 import { AFFILIATE_MAX, AFFILIATE_REWARD } from "@/lib/progression";
 
 export const Route = createFileRoute("/terms")({
-  head: () => ({ meta: [{ title: "Terms of Service — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Terms of Service - Doodle Relay" }] }),
   component: TermsPage,
 });
 

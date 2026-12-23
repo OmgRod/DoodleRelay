@@ -12,7 +12,7 @@ import { adminReports, restoreDoodle, deleteArchived, archiveDoodle } from "@/li
 
 export const Route = createFileRoute("/_authed/admin/reports")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Admin Reports — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Admin Reports - Doodle Relay" }] }),
   component: AdminReportsPage,
 });
 
@@ -98,7 +98,7 @@ function AdminReportsPage() {
     const result = await archiveFn({ data: { targetId: r.targetId, targetType: "doodle", reason: r.reason } }).catch(() => null);
     setBusy("");
     if (result?.ok) {
-      toast.success("Doodle taken down — archived for 2 weeks");
+      toast.success("Doodle taken down - archived for 2 weeks");
       await load(query, page, tab);
     } else {
       toast.error(result?.message || "Action failed");

@@ -105,7 +105,7 @@ export const EMOJI_PACKS = {
 
 export const PROMPT_PACKS = {
   default: { id: "promptpack-default", name: "Classic Mix", category: "promptPack", kind: "promptPack", price: 0, source: "default" },
-  gaming: { id: "promptpack-gaming", name: "Gaming", category: "promptPack", kind: "promptPack", price: 350, source: "shop" },
+  gaming: { id: "promptpack-gaming", name: "Gaming Pack", category: "promptPack", kind: "promptPack", price: 350, source: "shop" },
   unhinged: { id: "promptpack-unhinged", name: "Unhinged Pack", category: "promptPack", kind: "promptPack", price: 300, source: "shop" },
   movies: { id: "promptpack-movies", name: "Movies Pack", category: "promptPack", kind: "promptPack", price: 350, source: "shop" },
   animals: { id: "promptpack-animals", name: "Animals Pack", category: "promptPack", kind: "promptPack", price: 300, source: "shop" },

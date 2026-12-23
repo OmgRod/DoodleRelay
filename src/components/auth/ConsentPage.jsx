@@ -6,17 +6,17 @@ import { Button } from "@/components/ui/button";
 
 // The /oauth/consent page: app-side OAuth consent for the app's MCP server. The platform redirects
 // AI clients here (base44/mcp/config.json `consent_path`, default /oauth/consent)
-// with an opaque `ctx` handle — the authorization request itself lives on the
+// with an opaque `ctx` handle - the authorization request itself lives on the
 // server. The page gates on the app-user session, fetches the display info for
 // the handle, shows what is being granted and posts the approve/deny decision.
 // It handles the signed-out case itself, so its route must stay OUTSIDE _authed/.
-// Do not change the `base44.mcp` calls or the `ctx` handling — styling and copy
+// Do not change the `base44.mcp` calls or the `ctx` handling - styling and copy
 // are safe to edit.
 
 const loginRedirect = (loginPath, ctx) => {
   // The handle rides back in returnTo (our pages) and from_url (the platform
   // login, which serves an app coerced to platform auth). Rebuild the query
-  // from `ctx` alone — never forward the raw location.search.
+  // from `ctx` alone - never forward the raw location.search.
   const returnTo = window.location.pathname + "?ctx=" + encodeURIComponent(ctx);
   const encoded = encodeURIComponent(returnTo);
   window.location.href = (loginPath || "/login") + "?returnTo=" + encoded + "&from_url=" + encoded;
@@ -51,7 +51,7 @@ function groupTools(tools) {
 const humanize = (name) =>
   name.split(/[_-]+/).filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)).join(" ") || name;
 
-// "View, create and delete records" — delete is emphasized so it doesn't hide
+// "View, create and delete records" - delete is emphasized so it doesn't hide
 // among harmless verbs.
 function OperationSummary({ operations }) {
   return (
@@ -142,13 +142,13 @@ export function ConsentPage() {
         setSubmitting(false);
       }
     } catch (e) {
-      // 401: the session expired before the single-use handle was spent — back through login with ctx.
+      // 401: the session expired before the single-use handle was spent - back through login with ctx.
       if (e.status === 401) {
         loginRedirect(info?.login_path, ctx);
         return;
       }
       // These come after the handle is consumed (409 tool set changed, 403
-      // mismatch, 404 access gone, 400 used) — retrying can only 404.
+      // mismatch, 404 access gone, 400 used) - retrying can only 404.
       if ([400, 403, 404, 409].includes(e.status)) {
         setReconnect(e.data?.detail || "This authorization can no longer be completed. Reconnect from your AI client to try again.");
         setSubmitting(false);

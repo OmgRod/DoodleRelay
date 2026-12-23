@@ -1,5 +1,5 @@
 // src/lib/error-capture.server.js
-// Local error capture — logs errors to console without Base44 integration.
+// Local error capture - logs errors to console without Base44 integration.
 
 export const recordFunctionError = (error, serverFnMeta) => {
   console.error("[server fn error]", error);

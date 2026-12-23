@@ -1,11 +1,9 @@
 import { useState, useRef } from "react";
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, KeyRound, Link2, Lock, Shield, Unlink, Image, ImageOff, Upload, X, Coins, Star } from "lucide-react";
+import { ExternalLink, KeyRound, Link2, Lock, Shield, Unlink, Image, ImageOff, Upload, X, Star } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
-import { levelProgress } from "@/lib/progression";
 import UserAvatar from "@/components/account/UserAvatar";
-import AffiliateCard from "@/components/account/AffiliateCard";
 import TwoFactorSettings from "@/components/account/TwoFactorSettings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -83,12 +81,10 @@ export default function AccountSettings() {
 
   const linked = new Set(user.linkedProviders || []);
 
-  const progress = levelProgress(user?.xp || 0);
-
   const saveProfile = async (e) => {
     e.preventDefault();
     if (hasProfanity(fullName) || hasProfanity(bio)) {
-      toast.error("Please keep your name and bio clean — remove offensive words.");
+      toast.error("Please keep your name and bio clean - remove offensive words.");
       return;
     }
     setSaving(true);
@@ -143,7 +139,7 @@ export default function AccountSettings() {
     const token =
       window.localStorage.getItem("doodlerelay_session_token") || window.localStorage.getItem("token") || "";
     window.location.assign(
-      `/api/base44/auth/oauth-${provider}?returnTo=${encodeURIComponent("/account")}&linkToken=${encodeURIComponent(token)}`,
+      `/api/base44/auth/oauth-${provider}?returnTo=${encodeURIComponent("/account/settings")}&linkToken=${encodeURIComponent(token)}`,
     );
   };
 
@@ -164,7 +160,7 @@ export default function AccountSettings() {
   };
 
   return (
-    <section className="mt-8 space-y-6 rounded-2xl border border-border bg-card p-6 text-card-foreground">
+    <section className="space-y-6 rounded-2xl border border-border bg-card p-6 text-card-foreground">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold">Account &amp; Privacy Settings</h2>
@@ -182,31 +178,6 @@ export default function AccountSettings() {
             </Link>
           </Button>
         </div>
-      </div>
-
-      <AffiliateCard />
-
-      <div className="rounded-xl border border-border bg-muted/40 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <Star className="h-4 w-4 text-grape" /> Level {progress.level}
-            {user.crowns > 0 && (
-              <span className="text-xs font-medium text-ink/55">· {user.crowns} crowns</span>
-            )}
-          </div>
-          <div className="flex items-center gap-3 text-xs font-semibold text-ink/60">
-            <span>{user.xp || 0} XP</span>
-            <span className="inline-flex items-center gap-1">
-              <Coins className="h-3.5 w-3.5 text-sunny" /> {user.points || 0} Points
-            </span>
-          </div>
-        </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink/10">
-          <div className="h-full rounded-full bg-grape" style={{ width: `${progress.percent}%` }} />
-        </div>
-        <p className="mt-1.5 text-[0.65rem] text-muted-foreground">
-          {progress.needed} XP to level {progress.level + 1}. Spend Points in the Shop for themes, brushes, frames and more.
-        </p>
       </div>
 
       <div

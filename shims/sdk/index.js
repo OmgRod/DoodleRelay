@@ -1,6 +1,6 @@
 // shims/sdk/index.js
 /**
- * Custom local SDK shim — replaces @base44/sdk.
+ * Custom local SDK shim - replaces @base44/sdk.
  * Works on the server (direct Prisma access) and in the browser (fetch to /api/* routes).
  * No dependency on Base44 hosted infrastructure, SSL certificates, or remote auth/actor servers.
  */

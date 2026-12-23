@@ -2,7 +2,7 @@ import { Actor } from 'base44:runtime/actors';
 
 /* Quick Join queue: players wait here, and as soon as two are waiting (or one
  * has waited long enough) they are handed a fresh room code. Each client then
- * connects to that RelayRoom — whoever gets there first becomes its host. */
+ * connects to that RelayRoom - whoever gets there first becomes its host. */
 
 const SOLO_WAIT_MS = 12000;
 const GROUP_SIZE = 8;

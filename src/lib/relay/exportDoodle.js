@@ -106,7 +106,7 @@ export function renderChainCanvas(book, nameOf = () => "Someone") {
     } else {
       ctx.fillStyle = "#2C2249";
       ctx.font = "700 24px system-ui, sans-serif";
-      wrapText(ctx, `“${page.text || "—"}”`, pad + 18, y + 62, innerWidth - 36, 30);
+      wrapText(ctx, `“${page.text || "-"}”`, pad + 18, y + 62, innerWidth - 36, 30);
     }
     y += blockHeight + 16;
   });

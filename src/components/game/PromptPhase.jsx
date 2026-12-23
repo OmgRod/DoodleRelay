@@ -29,7 +29,7 @@ export default function PromptPhase({ state, assignment, send }) {
     const clean = text.replace(/\s+/g, " ").trim();
     if (!clean) return;
     if (hasProfanity(clean)) {
-      setError("Please keep it clean — remove offensive words.");
+      setError("Please keep it clean - remove offensive words.");
       return;
     }
     setError("");
@@ -72,7 +72,7 @@ export default function PromptPhase({ state, assignment, send }) {
           ) : (
             <form onSubmit={submit} className="rounded-2xl border border-ink/10 bg-white p-4 sm:p-6">
               <p className="text-sm text-ink/55">
-                Give someone something to draw. Short and silly beats clever — it has to survive
+                Give someone something to draw. Short and silly beats clever - it has to survive
                 being drawn badly.
               </p>
               <input

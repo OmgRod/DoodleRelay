@@ -298,7 +298,7 @@ export default function TopNav() {
 
           {user ? (
             <Link
-              to="/account"
+              to="/account/settings"
               onClick={() => { setOpen(false); setNotifOpen(false); }}
               className={`grid place-items-center rounded-full shrink-0 transition ${user?.profileImage ? "border border-ink/15 bg-white" : "bg-grape text-white"}`}
               aria-label="Your account"
@@ -430,7 +430,7 @@ export default function TopNav() {
             {user ? (
               <div onClick={() => setOpen(false)}>
                 <Link
-                  to="/account"
+                  to="/account/settings"
                   className={`inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:border-ink/35 hover:text-ink`}
                 >
                   <UserAvatar profileImage={user?.profileImage} name={user?.full_name || user?.email} size={5} className="h-5 w-5" />

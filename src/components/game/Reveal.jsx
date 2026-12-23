@@ -34,7 +34,7 @@ function verdictFor(book, mode) {
   const origin = new Set(words(first && first.text));
   const kept = words(last.text).some((word) => origin.has(word));
   return kept
-    ? { title: "Still recognisable!", body: "The chain survived — barely." }
+    ? { title: "Still recognisable!", body: "The chain survived - barely." }
     : { title: "A brand new species", body: "The original prompt is now a distant ancestor." };
 }
 
@@ -269,7 +269,7 @@ export default function Reveal({ state, send }) {
               className="ml-11 mt-2 rounded-2xl border border-ink/10 bg-white px-4 py-3 sm:ml-12"
             >
               <p className="flex items-center gap-1.5 text-[0.55rem] font-bold uppercase tracking-[0.18em] text-ink/40">
-                <Crown className="h-3.5 w-3.5 text-sunny" /> Vote now — bonus XP &amp; Points
+                <Crown className="h-3.5 w-3.5 text-sunny" /> Vote now - bonus XP &amp; Points
               </p>
               <div className="mt-2 space-y-2">
                 {drawSeats.length > 0 && (
@@ -335,7 +335,7 @@ export default function Reveal({ state, send }) {
               className="ml-11 mt-2 rounded-2xl border border-ink/10 bg-white px-4 py-3 sm:ml-12"
             >
               <p className="text-[0.55rem] font-bold uppercase tracking-[0.18em] text-ink/40">
-                Score points this game — added to your account Points
+                Score points this game - added to your account Points
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {state.lastScores.deltas.map((row) => (

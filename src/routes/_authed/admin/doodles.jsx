@@ -13,7 +13,7 @@ import { archiveDoodle, adminUpdateDoodle } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/admin/doodles")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Admin Doodles — Doodle Relay" }] }),
+  head: () => ({ meta: [{ title: "Admin Doodles - Doodle Relay" }] }),
   component: AdminDoodlesPage,
 });
 
@@ -106,7 +106,7 @@ function AdminDoodlesPage() {
     setBusy("");
     if (result?.ok) {
       setDoodles((prev) => prev.filter((d) => d.id !== id));
-      toast.success("Doodle taken down — archived for 2 weeks");
+      toast.success("Doodle taken down - archived for 2 weeks");
     } else {
       toast.error("Failed to take down doodle");
     }

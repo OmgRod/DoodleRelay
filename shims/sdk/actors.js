@@ -637,7 +637,7 @@ class LocalRelayRoom extends LocalActor {
             turn: -1,
             prompt: "",
             stageLabel: "Frame 1",
-            stageValue: "Draw anything you like — it starts the loop",
+            stageValue: "Draw anything you like - it starts the loop",
             deadline,
             done: Boolean(seed || p?.done),
             mine: seed?.strokes || [],
