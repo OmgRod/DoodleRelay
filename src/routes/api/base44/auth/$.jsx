@@ -14,6 +14,7 @@ import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
+import { COSEALG } from "@simplewebauthn/server/helpers";
 import {
   JWT_SECRET,
   signToken,
@@ -1144,6 +1145,9 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               transports: parseTransports(p.transports),
             })),
             authenticatorSelection: { residentKey: "preferred", userVerification: "preferred" },
+            // Only offer classic algorithms. Newer ML-DSA (post-quantum) keys can
+            // register but some managers (e.g. Proton Pass) cannot sign with them.
+            supportedAlgorithmIDs: [COSEALG.ES256, COSEALG.RS256],
           });
           return json({
             options,
@@ -1166,6 +1170,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               expectedOrigin: origin,
               expectedRPID: rpID,
               requireUserVerification: false,
+              supportedAlgorithmIDs: [COSEALG.ES256, COSEALG.RS256],
             });
             if (!verification.verified || !verification.registrationInfo) {
               return errorResponse("Could not verify the passkey", 400);
