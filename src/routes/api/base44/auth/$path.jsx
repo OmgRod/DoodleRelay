@@ -432,7 +432,7 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
         }
 
         // ── OAuth2 Start: /api/base44/auth/oauth-<provider> (Auth.js core) ──
-        if (path.startsWith("oauth-") && !path.startsWith("oauth-callback-")) {
+        if (path.startsWith("oauth-") && path !== "oauth-complete" && !path.startsWith("oauth-callback-")) {
           const provider = path.slice("oauth-".length).toLowerCase();
           if (!["google", "github", "discord"].includes(provider) || !oauthConfigured(provider)) {
             return errorResponse("OAuth provider not configured", 400);
