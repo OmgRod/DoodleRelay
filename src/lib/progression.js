@@ -193,13 +193,15 @@ export function pointMultiplier(xp) {
 }
 
 export function normalizeEquipped(user) {
+  // Accept both a raw database user and the client user shape returned by /me.
+  const equipped = user?.equipped || {};
   return {
-    theme: keyFromItemId("theme", user?.equippedTheme),
-    brush: keyFromItemId("brush", user?.equippedBrush),
-    frame: keyFromItemId("frame", user?.equippedFrame),
-    title: user?.equippedTitle || null,
-    emoji: keyFromItemId("emoji", user?.equippedEmojis),
-    promptPack: keyFromItemId("promptPack", user?.equippedPromptPack),
+    theme: keyFromItemId("theme", user?.equippedTheme ?? equipped.theme),
+    brush: keyFromItemId("brush", user?.equippedBrush ?? equipped.brush),
+    frame: keyFromItemId("frame", user?.equippedFrame ?? equipped.frame),
+    title: keyFromItemId("title", user?.equippedTitle ?? equipped.title),
+    emoji: keyFromItemId("emoji", user?.equippedEmojis ?? equipped.emoji),
+    promptPack: keyFromItemId("promptPack", user?.equippedPromptPack ?? equipped.promptPack),
   };
 }
 
