@@ -41,7 +41,7 @@ export const SUGGESTIONS = [
   "A donut with sprinkles",
 ];
 
-const SUBJECTS = [
+export const SUBJECTS = [
   "A cat", "A dog", "A penguin", "A dragon", "A ghost", "A giraffe", "A robot",
   "A snail", "A turtle", "A fish", "A whale", "A jellyfish", "A duck", "A hamster",
   "A frog", "A llama", "A shark", "A mouse", "A pig", "A koala", "A seagull",
@@ -51,7 +51,7 @@ const SUBJECTS = [
   "A broccoli stalk", "A slice of pizza", "A hot dog", "A donut", "A teacup",
 ];
 
-const ACTIONS = [
+export const ACTIONS = [
   "wearing a party hat",
   "on a skateboard",
   "who is late for work",
@@ -94,7 +94,7 @@ const ACTIONS = [
   "stealing someone's fries",
 ];
 
-const TWISTS = [
+export const TWISTS = [
   "",
   ", dramatically",
   ", in slow motion",

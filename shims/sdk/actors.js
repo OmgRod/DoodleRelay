@@ -9,6 +9,12 @@ import { maskProfanity } from "../../src/lib/profanity.js";
 const SOLO_WAIT_MS = 12000;
 const GROUP_SIZE = 8;
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const PROMPT_SECONDS = 75;
+const NO_GUESS = "(no guess)";
+const BOT_NAMES = [
+  "Inky", "Blot", "Ziggy", "Pixel", "Scribbles",
+  "Wanda", "Mochi", "Pip", "Noodle", "Doodle Dan",
+];
 
 function freshCode() {
   const bytes = new Uint8Array(8);
@@ -146,6 +152,25 @@ function getAssignedBook(seat, turn, seatCount) {
 function getTotalTurns(seatCount, closingStep) {
   const base = Math.max(0, seatCount - 1);
   return base + (base > 0 && closingStep ? 1 : 0);
+}
+
+function normalizeText(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(a|an|the)\s+/, "");
+}
+
+/** Copies a frame with a small offset for an animation bot's next frame. */
+function nudgeStrokes(strokes, dx, dy) {
+  return (Array.isArray(strokes) ? strokes : []).map((stroke) => ({
+    ...stroke,
+    p: (stroke.p || []).map((value, i) =>
+      Math.round(Math.max(0, Math.min(1, value + (i % 2 === 0 ? dx : dy))) * 1000) / 1000
+    ),
+  }));
 }
 
 function sleep(ms) {
@@ -307,6 +332,12 @@ class LocalRelayRoom extends LocalActor {
     assignments: {},
     books: [],
     prompts: [],
+    seedDrawings: {},
+    drafts: {},
+    scores: {},
+    lastScores: null,
+    deadline: 0,
+    revealIndex: 0,
     settings: {
       drawSeconds: 60,
       guessSeconds: 45,
@@ -376,35 +407,87 @@ class LocalRelayRoom extends LocalActor {
       ...(this.state.settings || {}),
     };
 
+    const mode = this.state.mode || "normal";
+    const animation = mode === "animation";
+    const seatedByConn = new Map(ordered.map((p) => [p.connId, p]));
+    const draftFor = (seat) => {
+      const draft = this.state.drafts?.[seat];
+      return Array.isArray(draft?.strokes) ? draft.strokes : [];
+    };
     const assignments = {};
-    if (this.state.phase === "turn" && Array.isArray(this.state.books) && this.state.books.length) {
-      const isDrawTurn = this.state.mode === "animation" || (this.state.turn || 0) % 2 === 0;
+    if (this.state.phase === "prompts") {
+      for (const s of seats) {
+        const p = seatedByConn.get(s.connId);
+        if (animation) {
+          const seed = this.state.seedDrawings?.[s.seat];
+          assignments[s.connId] = {
+            kind: "draw",
+            turn: -1,
+            prompt: "",
+            stageLabel: "Frame 1",
+            stageValue: "Draw anything you like — it starts the loop",
+            deadline: this.state.deadline,
+            done: Boolean(seed || p?.done),
+            mine: seed?.strokes || [],
+            ar: seed?.ar || 4 / 3,
+            draft: draftFor(s.seat),
+          };
+        } else {
+          assignments[s.connId] = {
+            kind: "prompt",
+            turn: -1,
+            deadline: this.state.deadline,
+            done: Boolean(p?.done),
+            mine: p?.prompt || "",
+          };
+        }
+      }
+    } else if (this.state.phase === "turn" && Array.isArray(this.state.books) && this.state.books.length) {
+      const turn = this.state.turn || 0;
+      const isDrawTurn = animation || turn % 2 === 0;
       const n = seats.length;
       seats.forEach((s, pos) => {
-        const bookIdx = getAssignedBook(
-          pos,
-          this.state.turn || 0,
-          n,
-          this.state.drawSchedule,
-          this.state.guessSchedule
-        );
+        const p = seatedByConn.get(s.connId);
+        const bookIdx = getAssignedBook(pos, turn, n, this.state.drawSchedule, this.state.guessSchedule);
         const book = this.state.books[bookIdx];
         const prevStep = book?.pages?.[book.pages.length - 1];
-        assignments[s.connId] = isDrawTurn
-          ? {
-              kind: "draw",
-              turn: this.state.turn || 0,
-              prompt: prevStep?.text || extractBookPrompt(book) || "A mystery doodle",
-              deadline: this.state.deadline,
-            }
-          : {
-              kind: "guess",
-              turn: this.state.turn || 0,
-              drawing: prevStep?.strokes || [],
-              strokes: prevStep?.strokes || [],
-              ar: prevStep?.ar || 4 / 3,
-              deadline: this.state.deadline,
-            };
+        const alreadyDone = prevStep?.turn === turn;
+        if (isDrawTurn) {
+          const prompt =
+            prevStep?.kind === "prompt" || prevStep?.kind === "guess"
+              ? prevStep?.text || ""
+              : "";
+          const shownPrompt = prompt || extractBookPrompt(book) || "A mystery doodle";
+          assignments[s.connId] = {
+            kind: "draw",
+            turn,
+            prompt: animation ? "" : shownPrompt,
+            stageLabel: animation ? "Redraw it" : "Draw this",
+            stageValue: animation
+              ? "Copy the frame before, then move it a little"
+              : `“${prompt || extractBookPrompt(book) || "…"}”`,
+            reference:
+              animation && prevStep?.kind === "draw"
+                ? prevStep?.drawing || prevStep?.strokes || []
+                : null,
+            deadline: this.state.deadline,
+            done: Boolean(p?.done || alreadyDone),
+            mine: alreadyDone ? prevStep?.drawing || prevStep?.strokes || [] : [],
+            ar: prevStep?.ar || 4 / 3,
+            draft: draftFor(s.seat),
+          };
+        } else {
+          assignments[s.connId] = {
+            kind: "guess",
+            turn,
+            drawing: prevStep?.strokes || prevStep?.drawing || [],
+            strokes: prevStep?.strokes || prevStep?.drawing || [],
+            ar: prevStep?.ar || 4 / 3,
+            deadline: this.state.deadline,
+            done: Boolean(p?.done || alreadyDone),
+            mine: alreadyDone ? prevStep?.text || "" : "",
+          };
+        }
       });
     }
 
@@ -451,6 +534,8 @@ class LocalRelayRoom extends LocalActor {
       assignments,
       books,
       prompts: this.state.prompts || [],
+      scores: ordered.map((p) => ({ seat: p.seat, points: this.state.scores?.[p.seat] || 0 })),
+      lastScores: mode === "score" ? this.state.lastScores || null : null,
       reveal: {
         index: revealIndex,
         total: books.length,
@@ -496,6 +581,12 @@ class LocalRelayRoom extends LocalActor {
         nextSeatNum: Number(saved.nextSeatNum) || 0,
         strokes: Array.isArray(saved.strokes) ? saved.strokes : [],
         messages: Array.isArray(saved.messages) ? saved.messages : [],
+        seedDrawings: saved.seedDrawings && typeof saved.seedDrawings === "object" ? saved.seedDrawings : {},
+        drafts: {},
+        scores: saved.scores && typeof saved.scores === "object" ? saved.scores : {},
+        lastScores: saved.lastScores || null,
+        deadline: Number(saved.deadline) || 0,
+        revealIndex: Number(saved.revealIndex) || 0,
         settings: {
           drawSeconds: 60,
           guessSeconds: 45,
@@ -541,25 +632,145 @@ class LocalRelayRoom extends LocalActor {
     this._broadcastPersonalized();
   }
 
+  _evaluateScores(seated) {
+    const books = this.state.books || [];
+    const deltas = {};
+    const noGuess = normalizeText(NO_GUESS);
+    for (const book of books) {
+      const pages = book.pages || [];
+      for (let j = 2; j < pages.length; j += 2) {
+        const caption = pages[j];
+        const source = pages[j - 2];
+        if (!caption || !source) continue;
+        if (caption.kind !== "guess" || (source.kind !== "guess" && source.kind !== "prompt")) continue;
+        const want = normalizeText(source.text);
+        const got = normalizeText(caption.text);
+        if (!want || !got || got === noGuess || got !== want) continue;
+        const drawer = pages[j - 1];
+        if (drawer && typeof drawer.seat === "number") deltas[drawer.seat] = (deltas[drawer.seat] || 0) + 1;
+        if (typeof caption.seat === "number") deltas[caption.seat] = (deltas[caption.seat] || 0) + 1;
+      }
+    }
+    const scores = { ...(this.state.scores || {}) };
+    for (const key of Object.keys(deltas)) scores[key] = (scores[key] || 0) + deltas[key];
+    this.state.scores = scores;
+    this.state.lastScores = {
+      deltas: seated.map((p) => ({ seat: p.seat, points: deltas[p.seat] || 0, total: scores[p.seat] || 0 })),
+    };
+  }
+
+  async _tick() {
+    const st = this.state;
+    if (!st || (st.phase !== "prompts" && st.phase !== "turn")) return;
+    if (!st.deadline || Date.now() < st.deadline) return;
+    const seated = this._getOrderedSeatedPlayers();
+    if (!seated.length) return;
+
+    if (st.phase === "prompts") {
+      for (const p of seated) {
+        if (p.done) continue;
+        if (st.mode === "animation") {
+          if (!st.seedDrawings?.[p.seat]) {
+            const draft = st.drafts?.[p.seat];
+            st.seedDrawings = st.seedDrawings || {};
+            st.seedDrawings[p.seat] = {
+              strokes: Array.isArray(draft?.strokes) ? draft.strokes : [],
+              ar: Number(draft?.ar) || 4 / 3,
+            };
+          }
+        } else if (!p.prompt) {
+          p.prompt = maskProfanity(randomSuggestion("")) || "A mystery doodle";
+        }
+        p.done = true;
+      }
+      await this._maybeAdvancePhase();
+    } else if (st.phase === "turn") {
+      const n = seated.length;
+      const turn = st.turn || 0;
+      const isDrawTurn = st.mode === "animation" || turn % 2 === 0;
+      for (let pos = 0; pos < n; pos++) {
+        const p = seated[pos];
+        if (p.done) continue;
+        const bookIdx = getAssignedBook(pos, turn, n, st.drawSchedule, st.guessSchedule);
+        const book = st.books?.[bookIdx];
+        if (book) {
+          const lastPage = book.pages[book.pages.length - 1];
+          if (!lastPage || lastPage.turn !== turn) {
+            if (isDrawTurn) {
+              const draft = st.drafts?.[p.seat];
+              const strokes = Array.isArray(draft?.strokes) ? draft.strokes : [];
+              book.pages.push({
+                kind: "draw",
+                turn,
+                seat: p.seat,
+                author: cleanName(p.name) || "Player",
+                text: "",
+                drawing: strokes,
+                strokes,
+                ar: Number(draft?.ar) || 4 / 3,
+              });
+            } else {
+              book.pages.push({
+                kind: "guess",
+                turn,
+                seat: p.seat,
+                author: cleanName(p.name) || "Player",
+                text: NO_GUESS,
+              });
+            }
+          }
+        }
+        p.done = true;
+      }
+      await this._maybeAdvancePhase();
+    }
+    await this.storage.put("state", this.state);
+    this._broadcastPersonalized();
+  }
+
   async _maybeAdvancePhase() {
     const seated = this._getOrderedSeatedPlayers();
     if (!seated.length || !seated.every((p) => p.done)) return;
 
     if (this.state.phase === "prompts") {
-      this.state.books = seated.map((p) => ({
-        ownerSeat: p.seat,
-        ownerName: cleanName(p.name) || "Player",
-        pages: [
-          {
-            kind: "prompt",
-            seat: p.seat,
-            author: cleanName(p.name) || "Player",
-            text: p.prompt || "A mystery doodle",
-          },
-        ],
-      }));
+      if (this.state.mode === "animation") {
+        this.state.books = seated.map((p) => {
+          const seed = this.state.seedDrawings?.[p.seat] || { strokes: [], ar: 4 / 3 };
+          return {
+            ownerSeat: p.seat,
+            ownerName: cleanName(p.name) || "Player",
+            pages: [
+              {
+                kind: "draw",
+                turn: -1,
+                seat: p.seat,
+                author: cleanName(p.name) || "Player",
+                text: "",
+                drawing: seed.strokes || [],
+                strokes: seed.strokes || [],
+                ar: seed.ar || 4 / 3,
+              },
+            ],
+          };
+        });
+      } else {
+        this.state.books = seated.map((p) => ({
+          ownerSeat: p.seat,
+          ownerName: cleanName(p.name) || "Player",
+          pages: [
+            {
+              kind: "prompt",
+              turn: -1,
+              seat: p.seat,
+              author: cleanName(p.name) || "Player",
+              text: p.prompt || "A mystery doodle",
+            },
+          ],
+        }));
+      }
       this.state.phase = "turn";
       this.state.turn = 0;
+      this.state.drafts = {};
       this.state.deadline = Date.now() + (this.state.settings?.drawSeconds || 60) * 1000;
     } else if (this.state.phase === "turn") {
       const nextTurn = (this.state.turn || 0) + 1;
@@ -567,9 +778,13 @@ class LocalRelayRoom extends LocalActor {
       if (nextTurn >= targetTurns) {
         this.state.phase = "reveal";
         this.state.revealIndex = 0;
+        this.state.deadline = 0;
+        this.state.drafts = {};
+        if (this.state.mode === "score") this._evaluateScores(seated);
         return;
       }
       this.state.turn = nextTurn;
+      this.state.drafts = {};
       const isDraw = this.state.mode === "animation" || nextTurn % 2 === 0;
       this.state.deadline =
         Date.now() +
@@ -579,31 +794,44 @@ class LocalRelayRoom extends LocalActor {
     }
 
     const aiBase = process.env.AI_BASE_URL || "http://127.0.0.1:7865";
-    const isDrawTurn = this.state.mode === "animation" || (this.state.turn || 0) % 2 === 0;
+    const animation = this.state.mode === "animation";
+    const turn = this.state.turn || 0;
+    const isDrawTurn = animation || turn % 2 === 0;
     const n = seated.length;
 
     for (let pos = 0; pos < n; pos++) {
       const p = seated[pos];
       if (p.isBot) {
         p.done = true;
-        const bookIdx = getAssignedBook(
-          pos,
-          this.state.turn || 0,
-          n,
-          this.state.drawSchedule,
-          this.state.guessSchedule
-        );
+        const bookIdx = getAssignedBook(pos, turn, n, this.state.drawSchedule, this.state.guessSchedule);
         const book = this.state.books?.[bookIdx];
         if (book) {
           const prevStep = book.pages[book.pages.length - 1];
+          if (prevStep?.turn === turn) continue;
           if (isDrawTurn) {
-            if (prevStep?.kind !== "draw") {
-              const prompt = prevStep?.text || extractBookPrompt(book) || "a friendly doodle";
-              const strokes = this.state.botAI
-                ? await fetchBotDraw(aiBase, prompt, 232, 216, 4)
-                : [{ c: 0, s: 1, p: [0.2, 0.5, 0.5, 0.3, 0.8, 0.5] }];
+            if (animation) {
+              const previous = prevStep?.kind === "draw" ? prevStep.strokes || prevStep.drawing || [] : [];
+              const dx = (Math.random() - 0.5) * 0.06;
+              const dy = (Math.random() - 0.5) * 0.06;
+              const strokes = previous.length
+                ? nudgeStrokes(previous, dx, dy)
+                : await fetchBotDraw(aiBase, "a friendly doodle", 232, 216, 4);
               book.pages.push({
                 kind: "draw",
+                turn,
+                seat: p.seat,
+                author: cleanName(p.name) || "Bot",
+                text: "",
+                drawing: strokes,
+                strokes,
+                ar: prevStep?.ar || 4 / 3,
+              });
+            } else if (prevStep?.kind !== "draw") {
+              const prompt = prevStep?.text || extractBookPrompt(book) || "a friendly doodle";
+              const strokes = await fetchBotDraw(aiBase, prompt, 232, 216, 4);
+              book.pages.push({
+                kind: "draw",
+                turn,
                 seat: p.seat,
                 author: cleanName(p.name) || "Bot",
                 text: prompt,
@@ -613,9 +841,10 @@ class LocalRelayRoom extends LocalActor {
               });
             }
           } else if (prevStep?.kind === "draw") {
-            const guessText = await fetchBotGuess(aiBase, book, prevStep, this.state.botAI);
+            const guessText = await fetchBotGuess(aiBase, book, prevStep, true);
             book.pages.push({
               kind: "guess",
+              turn,
               seat: p.seat,
               author: cleanName(p.name) || "Bot",
               text: guessText,
@@ -631,6 +860,7 @@ class LocalRelayRoom extends LocalActor {
   async handleMessage(conn, msg) {
     if (!msg || typeof msg !== "object") return;
     const isHost = conn.id === this.state.hostConnId;
+    await this._tick();
 
     if (msg.type === "sync") {
       const snap = this.buildSnapshot(conn.id);
@@ -758,16 +988,22 @@ class LocalRelayRoom extends LocalActor {
       };
       this._ensureHost();
     } else if (msg.type === "add_bot") {
-      if (!isHost) return;
+      if (!isHost || this.state.phase !== "lobby") return;
       const seatedCount = this._getOrderedSeatedPlayers().length;
       if (seatedCount >= (this.state.maxPlayers || 12)) return;
       const botId = `bot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       const botCount = Object.values(this.state.players).filter((p) => p.isBot).length + 1;
+      const used = new Set(
+        Object.values(this.state.players)
+          .filter((p) => p.isBot)
+          .map((p) => p.name)
+      );
+      const botName = cleanName(msg.name) || BOT_NAMES.find((n) => !used.has(n)) || `Bot ${botCount}`;
       this.state.players[botId] = {
         id: botId,
         connId: botId,
         seat: this._allocateSeatNum(),
-        name: cleanName(msg.name) || `Bot ${botCount}`,
+        name: botName,
         joined: true,
         score: 0,
         isHost: false,
@@ -777,21 +1013,29 @@ class LocalRelayRoom extends LocalActor {
         done: false,
       };
     } else if (msg.type === "remove_bot") {
-      if (!isHost) return;
+      if (!isHost || this.state.phase !== "lobby") return;
       const targetKey = Object.keys(this.state.players).find(
-        (k) => this.state.players[k]?.isBot && this.state.players[k]?.seat === msg.seat
+        (k) => this.state.players[k]?.isBot && this.state.players[k]?.seat === Number(msg.seat)
       );
       if (targetKey) {
         delete this.state.players[targetKey];
       }
     } else if (msg.type === "mode") {
-      if (!isHost) return;
-      this.state.mode = msg.mode || "normal";
+      if (!isHost || this.state.phase !== "lobby") return;
+      const nextMode = msg.mode || "normal";
+      if (!["normal", "score", "animation"].includes(nextMode)) return;
+      this.state.mode = nextMode;
+      this.state.scores = {};
+      this.state.lastScores = null;
     } else if (msg.type === "settings") {
-      if (!isHost) return;
+      if (!isHost || this.state.phase !== "lobby") return;
+      const clampNum = (value, min, max, fallback) => {
+        const n = Math.round(Number(value));
+        return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+      };
       this.state.settings = {
-        drawSeconds: msg.drawSeconds ?? this.state.settings.drawSeconds ?? 60,
-        guessSeconds: msg.guessSeconds ?? this.state.settings.guessSeconds ?? 45,
+        drawSeconds: clampNum(msg.drawSeconds, 30, 180, this.state.settings.drawSeconds ?? 60),
+        guessSeconds: clampNum(msg.guessSeconds, 20, 120, this.state.settings.guessSeconds ?? 45),
         closingStep:
           msg.closingStep !== undefined
             ? Boolean(msg.closingStep)
@@ -809,88 +1053,132 @@ class LocalRelayRoom extends LocalActor {
       this.state.status = "playing";
       this.state.started = true;
       this.state.turn = 0;
-      this.state.deadline = Date.now() + 90_000;
+      this.state.deadline = Date.now() + PROMPT_SECONDS * 1000;
       this.state.books = [];
       this.state.revealIndex = 0;
+      this.state.seedDrawings = {};
+      this.state.drafts = {};
+      this.state.lastScores = null;
       const schedules = buildTurnSchedules(seated.length);
       this.state.drawSchedule = schedules.drawSchedule;
       this.state.guessSchedule = schedules.guessSchedule;
       this.state.totalTurns = getTotalTurns(seated.length, this.state.settings?.closingStep);
       const promptBase = process.env.AI_BASE_URL || "http://127.0.0.1:7865";
-      let lastBotPrompt = "";
-      for (const p of seated) {
-        if (p.isBot) {
-          p.done = true;
-          if (!p.prompt) {
-            p.prompt = await fetchBotPrompt(promptBase, lastBotPrompt);
-            lastBotPrompt = p.prompt;
+      if (this.state.mode === "animation") {
+        for (const p of seated) {
+          if (p.isBot) {
+            p.done = true;
+            const strokes = await fetchBotDraw(promptBase, "a friendly doodle", 232, 216, 4, 1);
+            this.state.seedDrawings[p.seat] = { strokes, ar: 4 / 3 };
+          } else {
+            p.done = false;
+            p.prompt = "";
           }
-        } else {
-          p.done = false;
-          p.prompt = "";
+        }
+      } else {
+        let lastBotPrompt = "";
+        for (const p of seated) {
+          if (p.isBot) {
+            p.done = true;
+            if (!p.prompt) {
+              p.prompt = await fetchBotPrompt(promptBase, lastBotPrompt);
+              lastBotPrompt = p.prompt;
+            }
+          } else {
+            p.done = false;
+            p.prompt = "";
+          }
         }
       }
       await this._maybeAdvancePhase();
     } else if (msg.type === "prompt") {
+      if (this.state.phase !== "prompts" || this.state.mode === "animation") return;
       const player = this.state.players[conn.id];
       if (player?.joined) {
         player.done = true;
-        player.prompt = maskProfanity(String(msg.text || "").trim()) || "A mystery doodle";
+        player.prompt =
+          maskProfanity(String(msg.text || "").replace(/\s+/g, " ").trim().slice(0, 80)) || "A mystery doodle";
       }
       await this._maybeAdvancePhase();
+    } else if (msg.type === "draft") {
+      const player = this.state.players[conn.id];
+      const drafting =
+        player?.joined &&
+        !player.done &&
+        ((this.state.phase === "prompts" && this.state.mode === "animation") ||
+          (this.state.phase === "turn" && (this.state.mode === "animation" || (this.state.turn || 0) % 2 === 0)));
+      if (drafting) {
+        this.state.drafts = this.state.drafts || {};
+        this.state.drafts[player.seat] = {
+          strokes: Array.isArray(msg.strokes) ? msg.strokes : [],
+          ar: Number(msg.ar) || 4 / 3,
+        };
+      }
+      return;
     } else if (msg.type === "submit_drawing") {
+      if (msg.turn !== undefined && Number(msg.turn) !== Number(this.state.turn || 0)) return;
       const seated = this._getOrderedSeatedPlayers();
       const pos = seated.findIndex((p) => p.connId === conn.id);
       const player = this.state.players[conn.id];
       if (pos >= 0 && player?.joined) {
-        const bookIdx = getAssignedBook(
-          pos,
-          this.state.turn || 0,
-          seated.length,
-          this.state.drawSchedule,
-          this.state.guessSchedule
-        );
-        const book = this.state.books?.[bookIdx];
-        if (book) {
-          const lastPage = book.pages[book.pages.length - 1];
-          if (!lastPage || lastPage.kind !== "draw") {
-            book.pages.push({
-              kind: "draw",
-              seat: player.seat,
-              author: cleanName(player.name) || "Player",
-              drawing: msg.strokes || [],
-              strokes: msg.strokes || [],
-              ar: msg.ar || 4 / 3,
-            });
+        const turn = this.state.turn || 0;
+        if (this.state.phase === "prompts" && this.state.mode === "animation") {
+          this.state.seedDrawings = this.state.seedDrawings || {};
+          if (!this.state.seedDrawings[player.seat]) {
+            const strokes = Array.isArray(msg.strokes) ? msg.strokes : [];
+            this.state.seedDrawings[player.seat] = { strokes, ar: Number(msg.ar) || 4 / 3 };
           }
+          player.done = true;
+        } else if (
+          this.state.phase === "turn" &&
+          (this.state.mode === "animation" || turn % 2 === 0)
+        ) {
+          const bookIdx = getAssignedBook(pos, turn, seated.length, this.state.drawSchedule, this.state.guessSchedule);
+          const book = this.state.books?.[bookIdx];
+          if (book) {
+            const lastPage = book.pages[book.pages.length - 1];
+            if (!lastPage || lastPage.turn !== turn) {
+              const strokes = Array.isArray(msg.strokes) ? msg.strokes : [];
+              book.pages.push({
+                kind: "draw",
+                turn,
+                seat: player.seat,
+                author: cleanName(player.name) || "Player",
+                text: "",
+                drawing: strokes,
+                strokes,
+                ar: Number(msg.ar) || 4 / 3,
+              });
+            }
+          }
+          player.done = true;
+          if (this.state.drafts?.[player.seat]) delete this.state.drafts[player.seat];
         }
-        player.done = true;
       }
       await this._maybeAdvancePhase();
     } else if (msg.type === "bot_draw") {
-      if (!isHost) return;
+      if (!isHost || this.state.phase !== "turn") return;
+      if (msg.turn !== undefined && Number(msg.turn) !== Number(this.state.turn || 0)) return;
       const seated = this._getOrderedSeatedPlayers();
       const pos = seated.findIndex((p) => p.isBot && p.seat === msg.seat);
       const botPlayer = pos >= 0 ? seated[pos] : null;
       if (botPlayer) {
-        const bookIdx = getAssignedBook(
-          pos,
-          this.state.turn || 0,
-          seated.length,
-          this.state.drawSchedule,
-          this.state.guessSchedule
-        );
+        const turn = this.state.turn || 0;
+        const bookIdx = getAssignedBook(pos, turn, seated.length, this.state.drawSchedule, this.state.guessSchedule);
         const book = this.state.books?.[bookIdx];
         if (book) {
           const lastPage = book.pages[book.pages.length - 1];
-          if (!lastPage || lastPage.kind !== "draw") {
+          if (!lastPage || lastPage.turn !== turn) {
+            const strokes = Array.isArray(msg.strokes) ? msg.strokes : [];
             book.pages.push({
               kind: "draw",
+              turn,
               seat: botPlayer.seat,
               author: cleanName(botPlayer.name) || "Bot",
-              drawing: msg.strokes || [],
-              strokes: msg.strokes || [],
-              ar: msg.ar || 4 / 3,
+              text: "",
+              drawing: strokes,
+              strokes,
+              ar: Number(msg.ar) || 4 / 3,
             });
           }
         }
@@ -898,26 +1186,26 @@ class LocalRelayRoom extends LocalActor {
       }
       await this._maybeAdvancePhase();
     } else if (msg.type === "submit_guess") {
+      if (this.state.phase !== "turn" || this.state.mode === "animation") return;
+      if (msg.turn !== undefined && Number(msg.turn) !== Number(this.state.turn || 0)) return;
       const seated = this._getOrderedSeatedPlayers();
       const pos = seated.findIndex((p) => p.connId === conn.id);
       const player = this.state.players[conn.id];
       if (pos >= 0 && player?.joined) {
-        const bookIdx = getAssignedBook(
-          pos,
-          this.state.turn || 0,
-          seated.length,
-          this.state.drawSchedule,
-          this.state.guessSchedule
-        );
+        const turn = this.state.turn || 0;
+        const bookIdx = getAssignedBook(pos, turn, seated.length, this.state.drawSchedule, this.state.guessSchedule);
         const book = this.state.books?.[bookIdx];
-        if (book) {
+        if (book && !player.done) {
           const lastPage = book.pages[book.pages.length - 1];
-          if (lastPage?.kind === "draw") {
+          if (lastPage?.kind === "draw" && (lastPage.turn === undefined || lastPage.turn === turn)) {
             book.pages.push({
               kind: "guess",
+              turn,
               seat: player.seat,
               author: cleanName(player.name) || "Player",
-              text: maskProfanity(String(msg.text || "").trim()) || "A doodle",
+              text:
+                maskProfanity(String(msg.text || "").replace(/\s+/g, " ").trim().slice(0, 80)) ||
+                "A doodle",
             });
           }
         }
@@ -925,17 +1213,23 @@ class LocalRelayRoom extends LocalActor {
       }
       await this._maybeAdvancePhase();
     } else if (msg.type === "reveal") {
-      if (!isHost) return;
-      this.state.revealIndex = Number(msg.index) || 0;
+      if (!isHost || this.state.phase !== "reveal") return;
+      const last = Math.max(0, (this.state.books || []).length - 1);
+      const idx = Math.round(Number(msg.index));
+      this.state.revealIndex = Number.isFinite(idx) ? Math.max(0, Math.min(last, idx)) : 0;
     } else if (msg.type === "next_reveal") {
-      if (!isHost) return;
+      if (!isHost || this.state.phase !== "reveal") return;
       const nextIdx = (this.state.revealIndex || 0) + 1;
       if (nextIdx >= (this.state.books || []).length) {
         this.state.phase = "lobby";
         this.state.status = "open";
         this.state.started = false;
         this.state.turn = 0;
+        this.state.deadline = 0;
         this.state.books = [];
+        this.state.prompts = [];
+        this.state.seedDrawings = {};
+        this.state.drafts = {};
         this.state.revealIndex = 0;
         for (const p of Object.values(this.state.players || {})) {
           p.done = false;

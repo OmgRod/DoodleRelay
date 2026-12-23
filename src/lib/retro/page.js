@@ -1,4 +1,5 @@
 import { RETRO_CLIENT } from "./client.js";
+import { SUGGESTIONS, SUBJECTS, ACTIONS, TWISTS } from "../relay/prompts.js";
 
 /**
  * The whole retro page in one response: no bundler, no framework, nothing an
@@ -6,7 +7,11 @@ import { RETRO_CLIENT } from "./client.js";
  * the bottom screen holds the buttons.
  */
 export function renderRetroPage({ origin }) {
-  const boot = JSON.stringify({ appId: "", origin: origin || "" });
+  const boot = JSON.stringify({
+    appId: "",
+    origin: origin || "",
+    promptBank: { suggestions: SUGGESTIONS, subjects: SUBJECTS, actions: ACTIONS, twists: TWISTS },
+  });
 
   return `<!doctype html>
 <html lang="en">
@@ -31,15 +36,20 @@ html,body{margin:0;padding:0;width:320px;background:#FAFAFF;color:#2C2249;font-f
 .pad{padding:0}
 .label{font-size:10px;font-weight:bold;letter-spacing:1px;opacity:0.55;margin-bottom:4px}
 .field{display:block;width:286px;font-size:14px;padding:6px;border:1px solid #2C2249;background:#FFFFFF;color:#2C2249;margin-bottom:6px}
-.btn{display:block;width:100%;padding:9px 0;border:0;background:#2C2249;color:#FAFAFF;font-family:inherit;font-size:13px;font-weight:bold;margin-bottom:6px}
+.btn{display:block;width:100%;padding:7px 0;border:0;background:#2C2249;color:#FAFAFF;font-family:inherit;font-size:13px;font-weight:bold;margin-bottom:5px}
 .btn.alt{background:#E7E4F2;color:#2C2249}
 .wait{font-size:12px;font-weight:bold;color:#2C2249;opacity:0.6;padding:10px 0}
-.pad-canvas{display:block;margin:0 auto 5px auto;background:#FFFFFF;border:1px solid #2C2249}
+.pad-canvas{display:block;margin:0 auto 2px auto;background:#FFFFFF;border:1px solid #2C2249}
 .row{padding:0}
-.dot{float:left;width:34px;height:26px;border:2px solid #FFFFFF;margin-right:4px;padding:0}
+.dot{float:left;width:30px;height:20px;border:2px solid #E7E4F2;margin-right:2px;padding:0}
 .dot.on{border-color:#2C2249}
-.mini{float:left;padding:5px 9px;border:0;background:#E7E4F2;color:#2C2249;font-family:inherit;font-size:11px;font-weight:bold;margin-right:4px}
-.mini.go{background:#FF488A;color:#FFFFFF}
+.mini{float:left;padding:4px 7px;border:0;background:#E7E4F2;color:#2C2249;font-family:inherit;font-size:11px;font-weight:bold;margin-right:3px;margin-bottom:3px}
+.mini.on,.mini.go{background:#FF488A;color:#FFFFFF}
+.mini.num{padding:4px 4px;margin-right:2px}
+.mini.off{background:#F4F2FA;color:#A9A3BC}
+.row{margin-bottom:2px}
+.btn.off{background:#C9C3DC}
+.label .tag{float:right;font-weight:normal;opacity:0.8}
 .clear{clear:both;height:0;font-size:0}
 </style>
 </head>
