@@ -71,6 +71,22 @@ export function OAuthButtons({ config, returnTo, onError }) {
   );
 }
 
+export function SignupTermsNotice({ className = "" }) {
+  return (
+    <p className={`text-xs leading-relaxed text-muted-foreground ${className}`}>
+      By creating an account and using Doodle Relay, you agree to our{" "}
+      <Link to="/terms" className="font-medium text-foreground underline underline-offset-2 hover:text-primary">
+        Terms of Service
+      </Link>{" "}
+      and{" "}
+      <Link to="/privacy" className="font-medium text-foreground underline underline-offset-2 hover:text-primary">
+        Privacy Policy
+      </Link>
+      .
+    </p>
+  );
+}
+
 export function OrDivider() {
   return (
     <div className="relative mb-6">

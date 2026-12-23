@@ -37,8 +37,8 @@ export default function ProgressionCard() {
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-ink/60">
-          {progress.needed} XP to Level {progress.level + 1}. Spend Points on themes, brushes, frames,
-          titles, emoji packs and prompt packs.
+          {progress.maxLevel ? "Max level reached." : `${progress.needed} XP to Level ${progress.level + 1}.`}{" "}
+          Spend Points on themes, brushes, frames, titles, emoji packs and prompt packs.
         </p>
         <Button variant="outline" size="sm" asChild className="rounded-full">
           <Link to="/shop">

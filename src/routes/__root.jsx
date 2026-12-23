@@ -6,6 +6,7 @@ import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/lib/AuthContext";
 import { applyTheme } from "@/lib/progression";
+import LegalUpdateModal from "@/components/legal/LegalUpdateModal";
 import appCss from "@/index.scss?url";
 
 export const Route = createRootRoute({
@@ -61,6 +62,7 @@ function RootComponent() {
       <Presence />
       <Outlet />
       {showFooter && <Footer />}
+      <LegalUpdateModal />
       <Toaster />
     </AuthProvider>
   );

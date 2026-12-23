@@ -2,7 +2,7 @@ import { Loader2, Lock, LogIn, Mail } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { AuthLayout } from "@/components/auth/AuthLayout";
-import { AuthError, AuthLink, OAuthButtons, OrDivider, SubmitButton, hasOAuthProviders } from "@/components/auth/parts";
+import { AuthError, AuthLink, OAuthButtons, OrDivider, SignupTermsNotice, SubmitButton, hasOAuthProviders } from "@/components/auth/parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -264,6 +264,7 @@ export function LoginPage() {
   if (emailCodeEnabled && !usePassword) {
     return (
       <AuthLayout nav={<TopNav />} icon={LogIn} title="Welcome" subtitle="Sign in or create your account">
+        <SignupTermsNotice className="mb-5" />
         {hasOAuthProviders(authConfig) && (
           <>
             <OAuthButtons config={authConfig} returnTo={returnTo} onError={setError} />
@@ -305,6 +306,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout nav={<TopNav />} icon={LogIn} title="Welcome back" subtitle="Log in to your account">
+      <SignupTermsNotice className="mb-5" />
       {hasOAuthProviders(authConfig) && (
         <>
           <OAuthButtons config={authConfig} returnTo={returnTo} onError={setError} />

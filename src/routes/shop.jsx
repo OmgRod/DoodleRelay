@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Coins, Crown, Gift, Lock, ShoppingBag, Sparkles } from "lucide-react";
+import { Check, ChevronDown, Coins, Crown, Gift, Lock, ShoppingBag, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import TopNav from "@/components/TopNav";
 import { useAuth } from "@/lib/AuthContext";
@@ -113,12 +113,15 @@ function ShopPage() {
   const { user, refresh, navigateToLogin } = useAuth();
   const [busy, setBusy] = useState("");
   const [tab, setTab] = useState("theme");
+  const [showRewards, setShowRewards] = useState(false);
 
   const xp = user?.xp || 0;
   const points = user?.points || 0;
   const progress = levelProgress(xp);
   const equipped = normalizeEquipped(user);
   const ownedIds = new Set(user?.ownedIds || []);
+  const unlockedRewards = LEVEL_UNLOCKS.filter((u) => progress.level >= u.level);
+  const nextReward = LEVEL_UNLOCKS.find((u) => u.level > progress.level);
 
   const buy = async (item) => {
     if (!user) {
@@ -227,7 +230,7 @@ function ShopPage() {
                   Level {progress.level} {user.equipped?.title ? `· ${TITLES[user.equipped.title]?.name || ""}` : ""}
                 </p>
                 <p className="text-xs text-ink/50">
-                  {progress.xp} XP total · {progress.needed} XP to level {progress.level + 1}
+                  {progress.xp} XP total · {progress.maxLevel ? "Max level reached" : `${progress.needed} XP to level ${progress.level + 1}`}
                 </p>
               </div>
               <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-ink/10">
@@ -239,21 +242,42 @@ function ShopPage() {
               <Lock className="h-4 w-4" /> Guests can play free. Sign in to save XP, levels, Points, themes and shop items.
             </p>
           )}
-          <div className="mt-4 flex flex-wrap gap-2">
-            {LEVEL_UNLOCKS.map((u) => {
-              const unlocked = progress.level >= u.level;
-              return (
-                <span
-                  key={`${u.level}-${u.itemId || u.name}`}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                    unlocked ? "bg-minty/20 text-ink" : "bg-ink/5 text-ink/45"
-                  }`}
-                >
-                  {unlocked ? <Check className="h-3 w-3" /> : <Lock className="h-3 w-3" />} Lv {u.level}: {u.name}
-                </span>
-              );
-            })}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-3">
+            <p className="text-xs text-ink/55">
+              {unlockedRewards.length} of {LEVEL_UNLOCKS.length} level rewards unlocked
+              {nextReward ? ` · Next: Lv ${nextReward.level} ${nextReward.name}` : " · All rewards unlocked"}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowRewards((value) => !value)}
+              aria-expanded={showRewards}
+              className="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-ink/65 transition hover:border-ink/30 hover:text-ink"
+            >
+              {showRewards ? "Hide rewards" : "View all rewards"}
+              <ChevronDown className={`h-3.5 w-3.5 transition ${showRewards ? "rotate-180" : ""}`} />
+            </button>
           </div>
+          {showRewards && (
+            <div className="mt-3 max-h-56 overflow-y-auto rounded-xl border border-ink/10 bg-background/60 p-2">
+              <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                {LEVEL_UNLOCKS.map((u) => {
+                  const unlocked = progress.level >= u.level;
+                  return (
+                    <span
+                      key={`${u.level}-${u.itemId || u.name}`}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium ${
+                        unlocked ? "bg-minty/15 text-ink" : "text-ink/45"
+                      }`}
+                    >
+                      {unlocked ? <Check className="h-3 w-3 shrink-0" /> : <Lock className="h-3 w-3 shrink-0" />}
+                      <span className="font-semibold">Lv {u.level}</span>
+                      <span className="truncate">{u.name}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="mt-6 flex flex-wrap gap-2">

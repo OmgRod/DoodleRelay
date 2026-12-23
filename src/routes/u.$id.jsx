@@ -231,7 +231,7 @@ function PublicProfilePage() {
                             <div className="h-full rounded-full bg-grape transition-all" style={{ width: `${progress.percent}%` }} />
                           </div>
                           <p className="mt-1.5 text-[0.7rem] text-ink/55">
-                            {progress.needed} XP to Level {progress.level + 1}. Earn XP and Points by playing matches,
+                            {progress.maxLevel ? "Max level reached." : `${progress.needed} XP to Level ${progress.level + 1}.`} Earn XP and Points by playing matches,
                             Score mode, Solo Endless and inviting friends.
                           </p>
                         </div>

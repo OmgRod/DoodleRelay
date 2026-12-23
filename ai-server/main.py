@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import io
 import json
@@ -6,6 +7,7 @@ import random
 import re
 import threading
 from collections import Counter, defaultdict
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -18,8 +20,32 @@ import uvicorn
 
 from prompt_bank import normalize_prompt, random_suggestion
 from guess_features import feature_for_image
+import ai_doodle_engine
+import ai_trainer
 
-app = FastAPI()
+RETRAIN_INTERVAL_SECONDS = max(60, int(os.getenv("RETRAIN_INTERVAL_SECONDS", "604800")))
+
+
+async def _weekly_retrain_loop():
+    while True:
+        await asyncio.sleep(RETRAIN_INTERVAL_SECONDS)
+        await asyncio.to_thread(ai_trainer.train_from_db, 1, 0.0, print)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    # Wait for Postgres and train from public doodles before the server is healthy.
+    retries = int(os.getenv("STARTUP_TRAIN_RETRIES", "30"))
+    delay = float(os.getenv("STARTUP_TRAIN_DELAY", "2"))
+    await asyncio.to_thread(ai_trainer.train_from_db, retries, delay, print)
+    task = asyncio.create_task(_weekly_retrain_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
+app = FastAPI(lifespan=lifespan)
 
 # Cache paths (matches build_doodle_cache.py and pack_doodle_cache.py)
 CACHE_DIR = Path(os.getenv("CACHE_DIR", "./doodle_cache"))
@@ -452,6 +478,10 @@ def guess_from_strokes_and_image(req: GuessRequest, img: Image.Image) -> tuple[s
     if matched:
         return (matched, round(score, 3))
 
+    trained_match, trained_score = ai_trainer.guess_from_image(img, clean_hints)
+    if trained_match:
+        return (trained_match, round(trained_score, 3))
+
     # Fallback when the similarity index is missing: hints, then rough shape.
     non_white = small[small.mean(axis=2) < 240.0]
     color_name = ""
@@ -494,6 +524,7 @@ def health():
         "ai_enabled": False,
         "cached_entries": len(CACHE_MANIFEST),
         "indexed_tokens": len(TOKEN_INDEX),
+        "model": ai_trainer.stats(),
     }
 
 
@@ -522,10 +553,15 @@ def cache_reload():
     return {"ok": True, "entries": len(manifest), "indexed_tokens": len(TOKEN_INDEX)}
 
 
+@app.get("/prompt")
+def generate_prompt_endpoint(exclude: str | None = None):
+    return {"prompt": ai_trainer.generate_prompt(exclude=exclude)}
+
+
 @app.get("/cache/random")
 def cache_random(exclude: str | None = None):
-    prompt = random_suggestion(exclude=exclude)
-    return {"prompt": prompt, "cached": lookup_cached_paths(prompt) is not None}
+    prompt = ai_trainer.generate_prompt(exclude=exclude)
+    return {"prompt": prompt}
 
 
 @app.post("/guess")
@@ -537,10 +573,9 @@ def guess(req: GuessRequest):
 
 @app.get("/cache/random-doodle")
 def cache_random_doodle(style: str = "any", exclude: str | None = None):
-    paths, matched_key = lookup_random_cached_paths(exclude_prompt=exclude, style=style)
-    if paths is None:
-        return {"prompt": random_suggestion(exclude=exclude), "paths": [], "width": 232, "height": 216, "strokeCount": 0}
-    prompt = _prompt_for_key(matched_key) or matched_key
+    prompt = ai_trainer.generate_prompt(exclude=exclude)
+    exemplar = ai_trainer.find_exemplar(prompt, style=style)
+    paths = ai_doodle_engine.draw_prompt(prompt, exemplar=exemplar, style=style)
     return {
         "prompt": prompt,
         "paths": paths,
@@ -548,28 +583,21 @@ def cache_random_doodle(style: str = "any", exclude: str | None = None):
         "height": 216,
         "strokeCount": stroke_count(paths),
         "style": style,
+        "source": "trained_public" if exemplar else "procedural",
     }
 
 
 @app.post("/draw")
 def draw(req: DrawRequest):
     style = (req.style or "any").lower()
-    cached_paths = lookup_cached_paths_by_style(req.prompt, style)
-    if cached_paths is not None:
-        return {"paths": cached_paths, "source": "cache"}
-
-    similar_paths, matched_key = lookup_similar_cached_paths(req.prompt)
-    if similar_paths is not None:
-        return {"paths": similar_paths, "source": "cache_similar", "matched": matched_key}
-
-    fallback_paths, fallback_key = lookup_random_cached_paths(exclude_prompt=req.prompt, style=style)
-    if fallback_paths is not None:
-        return {"paths": fallback_paths, "source": "cache_random_fallback", "matched": fallback_key}
-
-    # Procedural fallback: generate a simple shape based on prompt hash
-    # This ensures /draw never returns empty paths
-    paths = _procedural_draw(req.prompt)
-    return {"paths": paths, "source": "procedural_fallback"}
+    # Prefer a real doodle drawn by a person (public profile doodles), with tiny
+    # hand variation. Otherwise draw a clean vector doodle locally.
+    exemplar = ai_trainer.find_exemplar(req.prompt, style=style)
+    if exemplar:
+        paths = ai_doodle_engine.draw_prompt(req.prompt, exemplar=exemplar, style=style)
+        return {"paths": paths, "source": "trained_public"}
+    paths = ai_doodle_engine.draw_prompt(req.prompt, exemplar=None, style=style)
+    return {"paths": paths, "source": "procedural"}
 
 
 def _draw_cat():

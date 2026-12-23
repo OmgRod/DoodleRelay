@@ -34,6 +34,8 @@ model User {
   equippedEmojis String  @default("default")
   equippedPromptPack String @default("default")
   emailMfaEnabled Boolean @default(false)
+  termsAcceptedVersion DateTime?
+  privacyAcceptedVersion DateTime?
   affiliateCode String?  @unique
   signupIpHash  String?
   lastSeen      DateTime?

@@ -6,7 +6,7 @@ import { AuthLayout } from "@/components/auth/AuthLayout";
 import { MfaFlow } from "@/components/auth/MfaFlow";
 import { MfaScreen, useAppInfo } from "@/components/auth/MfaParts";
 import { BreachedPasswordNote, PasswordRequirements } from "@/components/auth/PasswordPolicy";
-import { AuthError, AuthLink, OAuthButtons, OrDivider, SubmitButton, hasOAuthProviders } from "@/components/auth/parts";
+import { AuthError, AuthLink, OAuthButtons, OrDivider, SignupTermsNotice, SubmitButton, hasOAuthProviders } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
@@ -232,6 +232,7 @@ export function RegisterPage() {
 
   return (
     <AuthLayout nav={<TopNav />} icon={UserPlus} title="Create your account" subtitle="Sign up to get started">
+      <SignupTermsNotice className="mb-5" />
       {hasOAuthProviders(authConfig) && (
         <>
           <OAuthButtons config={authConfig} returnTo={returnTo} onError={setError} />

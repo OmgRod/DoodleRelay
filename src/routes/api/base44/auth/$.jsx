@@ -48,6 +48,7 @@ import {
   isItemOwned,
   keyFromItemId,
 } from "@/lib/progression";
+import { PRIVACY_VERSION, TERMS_VERSION, legalStatus } from "@/lib/legal";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -297,6 +298,21 @@ async function mfaMethodsFor(db, user) {
   return methods;
 }
 
+// Delete a user and their personal records.
+async function deleteUserAccount(db, userId) {
+  const doodles = await db.Doodle.findMany({
+    where: { created_by_id: userId },
+    select: { id: true },
+  });
+  if (doodles.length) {
+    await db.DoodleLike.deleteMany({ where: { doodleId: { in: doodles.map((d) => d.id) } } });
+  }
+  await db.DoodleLike.deleteMany({ where: { userId } });
+  await db.Doodle.deleteMany({ where: { created_by_id: userId } });
+  await db.GameRecord.deleteMany({ where: { created_by_id: userId } });
+  await db.User.delete({ where: { id: userId } });
+}
+
 // Password (or code) sign-in: a session when no second factor is on, otherwise a challenge.
 async function createLoginResult(db, user, request) {
   const methods = await mfaMethodsFor(db, user);
@@ -317,6 +333,10 @@ export const Route = createFileRoute("/api/base44/auth/$")({
       GET: async ({ request, params }) => {
         const path = String(params._splat || "");
         const user = await getSessionUser(request);
+
+        if (path === "legal") {
+          return json({ termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION });
+        }
 
         if (path === "me") {
           if (!user) return json({ user: null }, 401);
@@ -352,6 +372,9 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               levelProgress: levelProgress(user.xp || 0),
               equipped: normalizeEquipped(user),
               ownedIds: unlocks.map((u) => u.itemId),
+              termsAcceptedVersion: user.termsAcceptedVersion ? user.termsAcceptedVersion.toISOString() : null,
+              privacyAcceptedVersion: user.privacyAcceptedVersion ? user.privacyAcceptedVersion.toISOString() : null,
+              legal: legalStatus(user),
               hasPassword: !!user.passwordHash,
               linkedProviders: oauthAccounts.map((a) => a.provider),
               role: user.role,
@@ -429,6 +452,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             db.PasskeyCredential.findMany({ where: { userId: user.id }, orderBy: { created_at: "desc" } }),
           ]);
           return json({
+            hasPassword: !!user.passwordHash,
             totpEnabled: !!totp,
             emailEnabled: !!user.emailMfaEnabled && emailTwoFactorConfigured(),
             emailConfigured: emailTwoFactorConfigured(),
@@ -996,6 +1020,31 @@ export const Route = createFileRoute("/api/base44/auth/$")({
         const path = String(params._splat || "");
         const db = await getPrisma();
         const body = await request.json().catch(() => ({}));
+
+        if (path === "legal-accept") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const updated = await db.User.update({
+            where: { id: user.id },
+            data: {
+              termsAcceptedVersion: new Date(TERMS_VERSION),
+              privacyAcceptedVersion: new Date(PRIVACY_VERSION),
+            },
+          });
+          return json({
+            ok: true,
+            termsAcceptedVersion: updated.termsAcceptedVersion?.toISOString() || TERMS_VERSION,
+            privacyAcceptedVersion: updated.privacyAcceptedVersion?.toISOString() || PRIVACY_VERSION,
+            legal: legalStatus(updated),
+          });
+        }
+
+        if (path === "legal-decline") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          await deleteUserAccount(db, user.id);
+          return json({ ok: true });
+        }
 
         // ── Register ──
         if (path === "register") {
@@ -1567,7 +1616,9 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             const wantOwned = Boolean(body.owned);
             const item = ALL_ITEMS[itemId];
             if (!item || !item.category) return errorResponse("Unknown item", 400);
+            const revokedId = `revoked:${itemId}`;
             if (wantOwned) {
+              await db.UserUnlock.deleteMany({ where: { userId: user.id, itemId: revokedId } });
               await db.UserUnlock.upsert({
                 where: { userId_itemId: { userId: user.id, itemId } },
                 create: { userId: user.id, itemId },
@@ -1576,6 +1627,16 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             } else {
               await db.UserUnlock.deleteMany({ where: { userId: user.id, itemId } });
               const fresh = await db.User.findUnique({ where: { id: user.id } });
+              // Revoke level rewards too so an admin can test the locked state.
+              if (item.source === "level" && levelProgress(fresh?.xp || 0).level >= (item.level || 1)) {
+                await db.UserUnlock.upsert({
+                  where: { userId_itemId: { userId: user.id, itemId: revokedId } },
+                  create: { userId: user.id, itemId: revokedId },
+                  update: {},
+                });
+              } else {
+                await db.UserUnlock.deleteMany({ where: { userId: user.id, itemId: revokedId } });
+              }
               const unlocks = await db.UserUnlock.findMany({ where: { userId: user.id }, select: { itemId: true } });
               const stillOwned = isItemOwned(item, fresh?.xp || 0, unlocks.map((u) => u.itemId));
               const equippedKey = normalizeEquipped(fresh)[item.category];
@@ -2058,6 +2119,110 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (!ok) return errorResponse("That code did not work. Check it and try again.", 400);
           const token = await createSession(user, request);
           return json({ access_token: token, user: { id: user.id, email: user.email } });
+        }
+
+        // ── Account deletion with password or two-factor verification ──
+        if (path === "delete-account/email/send") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          if (!user.emailMfaEnabled || !emailTwoFactorConfigured()) {
+            return errorResponse("Email codes are not enabled for this account.", 400);
+          }
+          const code = sixDigitCode();
+          try {
+            await sendTwoFactorEmail(user.email, code);
+          } catch (err) {
+            return errorResponse(err.message || "Could not send the email code", 502);
+          }
+          return json({
+            ok: true,
+            emailToken: signToken({ purpose: "delete-account-email", userId: user.id, codeHash: hashCode(code) }, "10m"),
+          });
+        }
+
+        if (path === "delete-account/passkey/options") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const passkeys = await db.PasskeyCredential.findMany({ where: { userId: user.id } });
+          if (!passkeys.length) return errorResponse("No passkey is set up for this account.", 400);
+          const { rpID } = rpFromRequest(request);
+          const options = await generateAuthenticationOptions({
+            rpID,
+            allowCredentials: passkeys.map((p) => ({ id: p.credentialID, transports: parseTransports(p.transports) })),
+            userVerification: "preferred",
+          });
+          return json({
+            options,
+            passkeyToken: signToken({ purpose: "delete-account-passkey", userId: user.id, challenge: options.challenge }, "5m"),
+          });
+        }
+
+        if (path === "delete-account") {
+          const user = await getSessionUser(request);
+          if (!user) return errorResponse("Unauthorized", 401);
+          const method = String(body.method || "").toLowerCase();
+
+          if (method === "password") {
+            if (!user.passwordHash) {
+              return errorResponse("This account has no password. Use a two-factor method instead.", 400);
+            }
+            if (!body.password) return errorResponse("Enter your password.", 400);
+            const valid = await bcrypt.compare(String(body.password), user.passwordHash);
+            if (!valid) return errorResponse("Incorrect password.", 400);
+          } else if (method === "totp") {
+            const cred = await db.TotpCredential.findFirst({ where: { userId: user.id, verified: true } });
+            const secret = cred ? decryptSecret(cred.secret) : null;
+            if (!secret) return errorResponse("Authenticator app is not enabled for this account.", 400);
+            if (!verifyTotp(secret, String(body.code || ""))) {
+              return errorResponse("That code did not work. Check it and try again.", 400);
+            }
+          } else if (method === "email") {
+            const codePayload = verifyToken(body.emailToken);
+            const valid =
+              !!user.emailMfaEnabled &&
+              emailTwoFactorConfigured() &&
+              !!codePayload &&
+              codePayload.purpose === "delete-account-email" &&
+              codePayload.userId === user.id &&
+              codePayload.codeHash === hashCode(String(body.code || ""));
+            if (!valid) return errorResponse("That code did not work. Check it and try again.", 400);
+          } else if (method === "passkey") {
+            const payload = verifyToken(body.passkeyToken);
+            if (!payload || payload.purpose !== "delete-account-passkey" || payload.userId !== user.id) {
+              return errorResponse("Passkey check expired. Try again.", 400);
+            }
+            const credId = String((body.response && body.response.id) || "");
+            const row = await db.PasskeyCredential.findFirst({ where: { userId: user.id, credentialID: credId } });
+            if (!row) return errorResponse("That passkey is not set up for this account.", 400);
+            const { origin, rpID } = rpFromRequest(request);
+            try {
+              const verification = await verifyAuthenticationResponse({
+                response: body.response,
+                expectedChallenge: payload.challenge,
+                expectedOrigin: origin,
+                expectedRPID: rpID,
+                requireUserVerification: false,
+                credential: {
+                  id: row.credentialID,
+                  publicKey: new Uint8Array(Buffer.from(row.publicKey, "base64url")),
+                  counter: row.counter,
+                  transports: parseTransports(row.transports),
+                },
+              });
+              if (!verification.verified) return errorResponse("Could not verify the passkey", 400);
+              await db.PasskeyCredential.update({
+                where: { id: row.id },
+                data: { counter: verification.authenticationInfo.newCounter },
+              });
+            } catch (err) {
+              return errorResponse(err.message || "Could not verify the passkey", 400);
+            }
+          } else {
+            return errorResponse("Choose a verification method.", 400);
+          }
+
+          await deleteUserAccount(db, user.id);
+          return json({ ok: true });
         }
 
         return errorResponse("Not found", 404);

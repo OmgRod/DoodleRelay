@@ -4,4 +4,5 @@ pydantic
 opencv-python-headless
 numpy
 pillow
+psycopg2-binary
 typing-extensions>=4.12.0

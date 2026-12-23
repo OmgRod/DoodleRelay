@@ -160,7 +160,9 @@ function AdminDebugPage() {
           <div className="rounded-2xl border border-ink/10 bg-white p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink/45">Level</p>
             <p className="mt-1 font-display text-2xl font-bold text-ink">{progress.level}</p>
-            <p className="text-xs text-ink/50">{xp} XP total · {progress.needed} XP to level {progress.level + 1}</p>
+            <p className="text-xs text-ink/50">
+              {xp} XP total · {progress.maxLevel ? "Max level reached" : `${progress.needed} XP to level ${progress.level + 1}`}
+            </p>
           </div>
           <div className="rounded-2xl border border-ink/10 bg-white p-4">
             <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink/45">
@@ -258,6 +260,7 @@ function AdminDebugPage() {
             const owned = isItemOwned(item, xp, ownedIds);
             const explicitOwned = ownedIds.has(item.id);
             const levelOwned = item.source === "level" && progress.level >= (item.level || 1);
+            const revoked = ownedIds.has(`revoked:${item.id}`);
             const active = isEquipped(item);
             const rowBusy = busy === `item-${item.id}`;
             return (
@@ -273,7 +276,12 @@ function AdminDebugPage() {
                         <Check className="h-3 w-3" /> Equipped
                       </span>
                     )}
-                    {owned && !explicitOwned && (
+                    {revoked && (
+                      <span className="rounded-full bg-berry/15 px-2 py-0.5 text-[10px] font-semibold text-berry">
+                        Debug removed
+                      </span>
+                    )}
+                    {owned && !explicitOwned && !revoked && (
                       <span className="rounded-full bg-ink/10 px-2 py-0.5 text-[10px] font-semibold text-ink/55">
                         {levelOwned ? `Level ${item.level}` : "Default"}
                       </span>
@@ -285,7 +293,7 @@ function AdminDebugPage() {
                   <Button type="button" size="sm" variant="outline" disabled className="rounded-full">
                     Default
                   </Button>
-                ) : explicitOwned ? (
+                ) : owned ? (
                   <Button
                     type="button"
                     size="sm"
@@ -295,10 +303,6 @@ function AdminDebugPage() {
                     className="rounded-full text-berry"
                   >
                     <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Remove
-                  </Button>
-                ) : levelOwned ? (
-                  <Button type="button" size="sm" variant="outline" disabled className="rounded-full">
-                    <Lock className="mr-1.5 h-3.5 w-3.5" /> Unlocked at level {item.level}
                   </Button>
                 ) : (
                   <Button

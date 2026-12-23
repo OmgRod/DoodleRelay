@@ -13,6 +13,7 @@ export const REWARD_RATES = {
 };
 
 export const SOLO_STREAK_CAP = 10;
+export const MAX_LEVEL = 100;
 export const SHOP_MAX_COUNTS = { prompts: 20, drawings: 60, promptIntact: 12, votes: 12 };
 export const AFFILIATE_MAX = 5;
 export const AFFILIATE_REWARD = { xp: 1000, points: 500 };
@@ -26,7 +27,7 @@ export function xpForLevel(level) {
 export function levelForXp(xp) {
   const total = Math.max(0, Math.trunc(Number(xp) || 0));
   let level = 1;
-  while (level < 100 && total >= xpForLevel(level + 1)) level += 1;
+  while (level < MAX_LEVEL && total >= xpForLevel(level + 1)) level += 1;
   return level;
 }
 
@@ -34,6 +35,18 @@ export function levelProgress(xp) {
   const total = Math.max(0, Math.trunc(Number(xp) || 0));
   const level = levelForXp(total);
   const floor = xpForLevel(level);
+  if (level >= MAX_LEVEL) {
+    return {
+      level: MAX_LEVEL,
+      xp: total,
+      floor,
+      next: null,
+      intoLevel: total - floor,
+      needed: 0,
+      percent: 100,
+      maxLevel: true,
+    };
+  }
   const next = xpForLevel(level + 1);
   const span = Math.max(1, next - floor);
   return {
@@ -44,6 +57,7 @@ export function levelProgress(xp) {
     intoLevel: total - floor,
     needed: next - total,
     percent: Math.max(0, Math.min(100, Math.round(((total - floor) / span) * 100))),
+    maxLevel: false,
   };
 }
 
@@ -272,8 +286,11 @@ export function isUnlockedByLevel(item, xp) {
 export function isItemOwned(item, xp, ownedIds) {
   if (!item) return false;
   if (item.source === "default") return true;
+  const list = ownedIds instanceof Set ? ownedIds : new Set(ownedIds || []);
+  // Admin debug can revoke a level reward temporarily with a marker in UserUnlock.
+  if (item.source === "level" && list.has(`revoked:${item.id}`)) return false;
   if (isUnlockedByLevel(item, xp)) return true;
-  return ownedIds instanceof Set ? ownedIds.has(item.id) : (ownedIds || []).includes(item.id);
+  return list.has(item.id);
 }
 
 export function levelUnlockItems(xp) {
