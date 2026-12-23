@@ -37,6 +37,8 @@ export function authJsConfig() {
       return PROVIDER_FACTORIES[id]({
         clientId: process.env[`${key}_CLIENT_ID`].trim(),
         clientSecret: process.env[`${key}_CLIENT_SECRET`].trim(),
+        // Discord adds an `iss` callback parameter; it must match the provider issuer.
+        ...(id === "discord" ? { issuer: "https://discord.com" } : {}),
       });
     }),
     callbacks: {
@@ -120,7 +122,9 @@ export async function startOAuthSignIn(provider, publicOrigin, callbackUrl) {
     const detail = await signInRes.text().catch(() => "");
     throw new Error(`OAuth start failed (${signInRes.status}${detail ? `: ${detail.slice(0, 120)}` : ""})`);
   }
-  return { location, cookies: [...csrfCookies, ...setCookiesOf(signInRes)] };
+  // Only the sign-in cookies are needed. The CSRF response also sets a default
+  // callback-url cookie that would overwrite the real completion URL.
+  return { location, cookies: setCookiesOf(signInRes) };
 }
 
 // Reads the short-lived Auth.js session token that the OAuth callback wrote.
