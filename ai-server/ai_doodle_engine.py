@@ -726,6 +726,29 @@ def _rocket(rng):
     return p, {"x": cx, "y": 36, "eye_y": 86, "head_r": 30}
 
 
+def _bike(rng):
+    cx, cy = 116, 124
+    p = []
+    for x in (74, 158):
+        p.append(_ellipse(x, 152, 28, 28, 0, 3, rng, n=20))
+        p.append(_ellipse(x, 152, 5, 5, 2, 2, rng, n=8))
+        for i in range(6):
+            a = i * math.tau / 6
+            p.append(_line(x + math.cos(a) * 6, 152 + math.sin(a) * 6, x + math.cos(a) * 24, 152 + math.sin(a) * 24, 0, 1))
+    p.append(_line(74, 152, 116, 106, 5, 3))
+    p.append(_line(158, 152, 116, 106, 5, 3))
+    p.append(_line(116, 106, 116, 84, 5, 3))
+    p.append(_line(74, 152, 104, 132, 5, 2))
+    p.append(_line(104, 132, 116, 106, 5, 2))
+    p.append(_line(116, 106, 142, 106, 0, 2))
+    p.append(_line(142, 106, 146, 98, 0, 2))
+    p.append(_line(104, 112, 132, 112, 0, 3))
+    p.append(_line(110, 112, 110, 100, 5, 2))
+    p.append(_line(126, 112, 126, 100, 5, 2))
+    p.append(_line(116, 84, 128, 84, 0, 2))
+    return p, {"x": cx, "y": cy - 46, "eye_y": cy, "head_r": 36}
+
+
 def _car(rng):
     cx, cy = 116, 118
     p = [_curve([(48, 132), (58, 102), (92, 96), (108, 66), (142, 66), (160, 96), (180, 104), (184, 132)], 0, 4)]
@@ -899,6 +922,7 @@ ALIASES = [
     (("giraffe", "llama", "moose", "cow"), "quad"),
     (("cat", "kitten", "dog", "puppy", "bear", "panda", "pig", "hippo", "hamster", "mouse", "koala", "raccoon", "sloth", "capybara", "walrus", "fox", "wolf", "rabbit", "bunny", "squirrel"), "quad"),
     (("rocket", "spaceship"), "rocket"),
+    (("bicycle", "bike", "cycling", "cycle"), "bike"),
     (("car", "taxi", "truck", "bus"), "car"),
     (("boat", "ship", "sailboat"), "boat"),
     (("plane", "airplane", "jet"), "plane"),
@@ -965,6 +989,19 @@ def _add_accessories(paths, anchor, prompt, rng, style):
         for sx in (-1, 1):
             paths.append(_ellipse(ax + sx * hr * 0.42, ey, hr * 0.34, hr * 0.24, 0, 3, rng, n=12))
         paths.append(_line(ax - hr * 0.2, ey, ax + hr * 0.2, ey, 0, 2))
+    if has("bicycle", "bike", "cycling", "cycle") and anchor.get("recipe") not in ("bike", "car", "train", "boat", "plane"):
+        for x in (66, 166):
+            paths.append(_ellipse(x, 182, 25, 25, 0, 3, rng, n=18))
+            paths.append(_ellipse(x, 182, 4, 4, 2, 2, rng, n=8))
+        paths.append(_line(66, 182, 116, 140, 5, 3))
+        paths.append(_line(166, 182, 116, 140, 5, 3))
+        paths.append(_line(116, 140, 116, 112, 5, 3))
+        paths.append(_line(66, 182, 96, 158, 5, 2))
+        paths.append(_line(96, 158, 116, 140, 5, 2))
+        paths.append(_line(116, 140, 144, 140, 0, 2))
+        paths.append(_line(144, 140, 148, 130, 0, 2))
+        paths.append(_line(96, 150, 130, 150, 0, 3))
+        paths.append(_line(116, 112, 130, 112, 0, 2))
     if has("skateboard"):
         paths.append(_curve([(54, 192), (84, 198), (116, 196), (148, 198), (178, 192)], 6, 3, steps=3))
         for x in (80, 152):
@@ -981,7 +1018,7 @@ def _add_accessories(paths, anchor, prompt, rng, style):
         paths.append(_poly([(158, 128), (188, 128), (184, 164), (162, 164), (158, 128)], 0, 3))
         paths.append(_curve([(188, 138), (204, 144), (198, 158), (184, 158)], 0, 2))
         paths.append(_curve([(168, 118), (164, 108), (172, 100)], 0, 2))
-    if has("book", "read", "story") and anchor.get("recipe") != "book":
+    if has("book", "read", "reading", "reads", "story", "diary", "novel", "tax return", "homework") and anchor.get("recipe") != "book":
         paths.append(_poly([(152, 146), (186, 154), (182, 190), (148, 182), (152, 146)], 5, 2))
         paths.append(_line(168, 152, 166, 185, 0, 2))
     if has("music", "guitar", "saxophone", "song", "sing") and anchor.get("recipe") != "guitar":
@@ -1013,9 +1050,128 @@ def _add_accessories(paths, anchor, prompt, rng, style):
     return paths
 
 
-def draw_prompt(prompt, exemplar=None, style="any", rng=None):
+def _anchor_from_paths(paths):
+    pts = []
+    for path in paths or []:
+        for pt in path.get("points") or []:
+            if len(pt) >= 2:
+                pts.append((float(pt[0]), float(pt[1])))
+    if not pts:
+        return {"x": W / 2, "y": 40, "eye_y": 78, "head_r": 30, "recipe": "exemplar"}
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    x0, x1 = min(xs), max(xs)
+    y0, y1 = min(ys), max(ys)
+    width = max(1.0, x1 - x0)
+    height = max(1.0, y1 - y0)
+    head_r = max(14.0, min(40.0, width * 0.26))
+    return {
+        "x": (x0 + x1) / 2,
+        "y": y0 + height * 0.06,
+        "eye_y": y0 + height * 0.22,
+        "head_r": head_r,
+        "recipe": "exemplar",
+    }
+
+
+def _extra_prompt(prompt, exemplar_prompt):
+    """Only add accessories for words the matched real drawing does not already show."""
+    query_words = re.findall(r"[a-z0-9']+", (prompt or "").lower())
+    shown = set(re.findall(r"[a-z0-9']+", (exemplar_prompt or "").lower()))
+    extra = [word for word in query_words if word not in shown]
+    return " ".join(extra)
+
+
+def _fit_paths_to_box(paths, box, style, rng):
+    pts = []
+    for path in paths or []:
+        for pt in path.get("points") or []:
+            if len(pt) >= 2:
+                pts.append((float(pt[0]), float(pt[1])))
+    if not pts:
+        return []
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    bx0, bx1, by0, by1 = min(xs), max(xs), min(ys), max(ys)
+    bw = max(1.0, bx1 - bx0)
+    bh = max(1.0, by1 - by0)
+    x0, y0, x1, y1 = box
+    tx0, tx1 = x0 * W, x1 * W
+    ty0, ty1 = y0 * H, y1 * H
+    scale = min((tx1 - tx0) / bw, (ty1 - ty0) / bh) * 0.96
+    tcx, tcy = (tx0 + tx1) / 2, (ty0 + ty1) / 2
+    bcx, bcy = (bx0 + bx1) / 2, (by0 + by1) / 2
+    out = []
+    for path in paths or []:
+        old = path.get("points") or []
+        if len(old) < 2:
+            continue
+        new_pts = []
+        last = len(old) - 1
+        for i, pt in enumerate(old):
+            if len(pt) < 2:
+                continue
+            nx = tcx + (float(pt[0]) - bcx) * scale
+            ny = tcy + (float(pt[1]) - bcy) * scale
+            if style != "lazy" and 0 < i < last:
+                nx += rng.uniform(-0.5, 0.5)
+                ny += rng.uniform(-0.5, 0.5)
+            new_pts.append([round(max(3, min(W - 3, nx)), 1), round(max(3, min(H - 3, ny)), 1)])
+        if len(new_pts) >= 2:
+            out.append({
+                "color": int(path.get("color", 0)) % 8,
+                "radius": 3 if path.get("radius") == 3 else 2,
+                "points": new_pts,
+            })
+    return out
+
+
+def _compose_parts(parts, prompt, style, rng):
+    """Put two real player doodles together into one scene."""
+    count = len(parts)
+    text = " " + re.sub(r"[^a-z0-9 ]+", " ", (prompt or "").lower()) + " "
+    stacked = any(f" {w} " in text for w in ("on", "onto", "riding", "rides", "ride", "carrying", "inside", "under", "over", "above"))
+    boxes = []
+    if stacked and count >= 2:
+        boxes = [(0.14, 0.04, 0.86, 0.58), (0.10, 0.50, 0.90, 0.97)]
+        for i in range(2, count):
+            boxes.append((0.30 + 0.2 * (i - 2), 0.30, 0.70 + 0.2 * (i - 2), 0.70))
+    else:
+        gap = 0.03
+        margin = 0.03
+        width = (1.0 - margin * 2 - gap * (count - 1)) / max(1, count)
+        for i in range(count):
+            x0 = margin + i * (width + gap)
+            boxes.append((x0, 0.12, x0 + width, 0.88))
+    order = list(zip(parts, boxes))
+    if stacked:
+        order.reverse()
+    out = []
+    for part, box in order:
+        out.extend(_fit_paths_to_box(part.get("paths") or [], box, style, rng))
+    if style == "tryhard":
+        for x, y in ((42, 44), (196, 60)):
+            _sparkle(out, x, y, 4, 3, rng)
+    return out
+
+
+def draw_prompt(prompt, exemplar=None, style="any", rng=None, plan=None):
     rng = rng or random
     style = (style or "any").lower()
+    parts = (plan or {}).get("parts") or []
+    if len(parts) == 1 and parts[0].get("paths"):
+        shown = parts[0]
+        paths = humanize_paths(shown["paths"], rng, style)
+        if (plan or {}).get("mode") != "exact" and style != "lazy":
+            extra = _extra_prompt(prompt, shown.get("prompt") or "")
+            if extra.strip():
+                anchor = _anchor_from_paths(paths)
+                paths = _add_accessories(paths, anchor, extra, rng, style)
+        return paths
+    if len(parts) >= 2:
+        composed = _compose_parts(parts, prompt, style, rng)
+        if composed:
+            return composed
     if exemplar and exemplar.get("paths"):
         return humanize_paths(exemplar["paths"], rng, style)
     name, kind = _pick_recipe(prompt)
@@ -1036,7 +1192,7 @@ def draw_prompt(prompt, exemplar=None, style="any", rng=None):
             "cactus": lambda: _cactus(rng), "sun": lambda: _sun(rng), "moon": lambda: _moon(rng),
             "cloud": lambda: _cloud(rng), "heart": lambda: _heart(rng), "star": lambda: _star(rng),
             "house": lambda: _house(rng), "castle": lambda: _castle(rng), "rocket": lambda: _rocket(rng),
-            "car": lambda: _car(rng), "boat": lambda: _boat(rng), "plane": lambda: _plane(rng),
+            "bike": lambda: _bike(rng), "car": lambda: _car(rng), "boat": lambda: _boat(rng), "plane": lambda: _plane(rng),
             "train": lambda: _train(rng), "ball": lambda: _ball(rng), "balloon": lambda: _balloon(rng),
             "book": lambda: _book(rng), "guitar": lambda: _guitar(rng), "sword": lambda: _sword(rng),
             "crown": lambda: _crown(rng), "bulb": lambda: _bulb(rng), "generic": lambda: _generic(rng),

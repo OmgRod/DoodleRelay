@@ -574,8 +574,8 @@ def guess(req: GuessRequest):
 @app.get("/cache/random-doodle")
 def cache_random_doodle(style: str = "any", exclude: str | None = None):
     prompt = ai_trainer.generate_prompt(exclude=exclude)
-    exemplar = ai_trainer.find_exemplar(prompt, style=style)
-    paths = ai_doodle_engine.draw_prompt(prompt, exemplar=exemplar, style=style)
+    plan = ai_trainer.plan_drawing(prompt, style=style)
+    paths = ai_doodle_engine.draw_prompt(prompt, style=style, plan=plan)
     return {
         "prompt": prompt,
         "paths": paths,
@@ -583,21 +583,25 @@ def cache_random_doodle(style: str = "any", exclude: str | None = None):
         "height": 216,
         "strokeCount": stroke_count(paths),
         "style": style,
-        "source": "trained_public" if exemplar else "procedural",
+        "source": plan.get("source", "procedural"),
+        "mode": plan.get("mode", "procedural"),
     }
 
 
 @app.post("/draw")
 def draw(req: DrawRequest):
     style = (req.style or "any").lower()
-    # Prefer a real doodle drawn by a person (public profile doodles), with tiny
-    # hand variation. Otherwise draw a clean vector doodle locally.
-    exemplar = ai_trainer.find_exemplar(req.prompt, style=style)
-    if exemplar:
-        paths = ai_doodle_engine.draw_prompt(req.prompt, exemplar=exemplar, style=style)
-        return {"paths": paths, "source": "trained_public"}
-    paths = ai_doodle_engine.draw_prompt(req.prompt, exemplar=None, style=style)
-    return {"paths": paths, "source": "procedural"}
+    # Use the neural model trained on public player doodles to find real sketches
+    # that mean the same thing, and compose them. Procedural drawing is fallback.
+    plan = ai_trainer.plan_drawing(req.prompt, style=style)
+    paths = ai_doodle_engine.draw_prompt(req.prompt, style=style, plan=plan)
+    return {
+        "paths": paths,
+        "source": plan.get("source", "procedural"),
+        "mode": plan.get("mode", "procedural"),
+        "width": 232,
+        "height": 216,
+    }
 
 
 def _draw_cat():

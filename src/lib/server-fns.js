@@ -79,6 +79,29 @@ function toStrokes(raw) {
   return out;
 }
 
+function pathsToStrokes(paths, width = 232, height = 216) {
+  const out = [];
+  for (const path of (Array.isArray(paths) ? paths : []).slice(0, 80)) {
+    const pts = Array.isArray(path?.points) ? path.points : [];
+    const p = [];
+    for (const point of pts) {
+      if (!Array.isArray(point) || point.length < 2) continue;
+      const x = unit(Number(point[0]) / width);
+      const y = unit(Number(point[1]) / height);
+      if (x === null || y === null) continue;
+      p.push(x, y);
+    }
+    if (p.length >= 4) {
+      out.push({
+        c: clamp(path.color ?? path.c ?? 0, 0, 6),
+        s: path.radius === 3 ? 2 : 1,
+        p,
+      });
+    }
+  }
+  return out;
+}
+
 function buildPrompt(prompt) {
   return [
     "You draw a single, instantly recognisable doodle with a marker pen, the way a person would at a party.",
@@ -110,6 +133,25 @@ export const planBotDoodle = createServerFn({ method: "POST" })
     const base44 = context.getBase44();
     const key = data.prompt.toLowerCase().replace(/\s+/g, " ").trim();
     if (!key) return { strokes: [], ar: AR };
+
+    // Prefer the local AI server: its neural model is trained on public player
+    // doodles. If it is not reachable, fall back to the cached/LLM drawings.
+    const aiBase = process.env.AI_BASE_URL || "http://127.0.0.1:7865";
+    try {
+      const res = await fetch(`${aiBase}/draw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: data.prompt, width: 232, height: 216, style: "any" }),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const drawn = await res.json();
+        const strokes = pathsToStrokes(drawn.paths, Number(drawn.width) || 232, Number(drawn.height) || 216);
+        if (strokes.length) return { strokes, ar: AR };
+      }
+    } catch {
+      // AI server not available: use the existing fallback below.
+    }
 
     const cached = await base44.asServiceRole.entities.DoodleCache
       .filter({ prompt_key: key }, { limit: 1 })

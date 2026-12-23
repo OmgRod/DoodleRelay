@@ -188,7 +188,7 @@ export default function LegalUpdateModal() {
                   type="button"
                   disabled={!checked || saving || deleting}
                   onClick={acceptPolicies}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-paper transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   {saving ? "Saving…" : "Accept and continue"}
