@@ -493,6 +493,13 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           const email = String(token?.oauthEmail || "").trim();
           const fullName = String(token?.oauthName || "").trim() || email.split("@")[0] || "Player";
           if (!token || !["google", "github", "discord"].includes(provider) || !providerAccountId || !email) {
+            const cookieNames = (request.headers.get("cookie") || "")
+              .split(";")
+              .map((part) => part.trim().split("=")[0])
+              .filter(Boolean);
+            console.warn(
+              `[oauth] complete missing data: token=${!!token} provider=${provider || "none"} accountId=${!!providerAccountId} email=${!!email} cookies=${cookieNames.join(",") || "none"}`,
+            );
             return new Response(null, { status: 302, headers: failHeaders() });
           }
 

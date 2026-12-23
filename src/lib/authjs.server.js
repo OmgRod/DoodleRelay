@@ -10,7 +10,7 @@ import { JWT_SECRET } from "@/lib/mfa.server";
 // Auth.js does the provider round-trip, our oauth-complete endpoint finishes the sign-in.
 
 export const AUTHJS_BASE_PATH = "/api/auth";
-export const AUTHJS_SECRET = process.env.AUTH_SECRET || JWT_SECRET;
+export const AUTHJS_SECRET = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || JWT_SECRET;
 
 const PROVIDER_FACTORIES = { google: Google, github: GitHub, discord: Discord };
 
@@ -125,10 +125,18 @@ export async function startOAuthSignIn(provider, publicOrigin, callbackUrl) {
 
 // Reads the short-lived Auth.js session token that the OAuth callback wrote.
 export async function readOAuthToken(request, publicOrigin) {
+  const secure = secureCookieHeader(publicOrigin);
+  const token = await getToken({
+    req: request,
+    secret: AUTHJS_SECRET,
+    secureCookie: secure,
+  });
+  if (token) return token;
+  // Fall back to the other cookie name: a proxy can terminate TLS before the app sees the request.
   return getToken({
     req: request,
     secret: AUTHJS_SECRET,
-    secureCookie: secureCookieHeader(publicOrigin),
+    secureCookie: !secure,
   });
 }
 

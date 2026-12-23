@@ -11,7 +11,13 @@ async function handleAuthRequest(request) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     init.body = await request.arrayBuffer();
   }
-  return Auth(new Request(target, init), authJsConfig());
+  const response = await Auth(new Request(target, init), authJsConfig());
+  if (url.pathname.includes("/callback/") || url.pathname.includes("/error") || response.status >= 400) {
+    const location = response.headers.get("location") || "";
+    const locationPath = location ? new URL(location, origin).pathname + new URL(location, origin).search : "";
+    console.warn(`[authjs] ${request.method} ${url.pathname} -> ${response.status}${locationPath ? ` ${locationPath}` : ""}`);
+  }
+  return response;
 }
 
 export const Route = createFileRoute("/api/auth/$")({

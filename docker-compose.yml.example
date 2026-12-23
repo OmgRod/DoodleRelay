@@ -22,6 +22,8 @@ services:
     environment:
       DATABASE_URL: postgresql://doodlerelay:doodlerelay_password@postgres:5432/doodlerelay?schema=public
       JWT_SECRET: ${JWT_SECRET:-change-this-in-production}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-}
+      AUTH_SECRET: ${AUTH_SECRET:-}
       PUBLIC_URL: ${PUBLIC_URL:-}
       AI_BASE_URL: http://ai-server:7865
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
