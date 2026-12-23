@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getPrisma } from "@/lib/prisma.server";
 import { createClientFromRequest } from "@base44/sdk";
 import { maskProfanity } from "@/lib/profanity";
+import { isOwnerEmail } from "@/lib/admin.server";
 
 const ALLOWED_ENTITIES = ["User", "GameRecord", "Doodle", "DoodleCache", "ShowcaseDoodle"];
 const JSON_FIELDS = {
@@ -72,8 +73,9 @@ async function requestUser(request, db) {
   if (!token) return null;
   try {
     const session = await db.Session.findUnique({ where: { token }, include: { user: true } });
-    if (session && session.expiresAt >= new Date()) return session.user;
-    return await db.User.findUnique({ where: { id: token } });
+    const user = session && session.expiresAt >= new Date() ? session.user : await db.User.findUnique({ where: { id: token } });
+    if (user?.role === "banned") return null;
+    return user;
   } catch {
     return null;
   }
@@ -85,7 +87,7 @@ function isAdminUser(user) {
   if (typeof permissions === "string") {
     try { permissions = JSON.parse(permissions); } catch { permissions = []; }
   }
-  return user.role === "admin" || (Array.isArray(permissions) && permissions.includes("admin_panel"));
+  return user.role === "admin" || isOwnerEmail(user.email) || (Array.isArray(permissions) && permissions.includes("admin_panel"));
 }
 
 function canSeeDoodle(doodle, user) {

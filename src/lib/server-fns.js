@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
-import { OWNER_EMAIL, PERMISSION_IDS, can, isAdmin, isOwner } from "@/lib/permissions";
+import { PERMISSION_IDS, can, isAdmin, isOwner } from "@/lib/permissions";
 
 const AR = 4 / 3;
 const ARCHIVE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -224,6 +224,9 @@ export const setUserRole = createServerFn({ method: "POST" })
     if (!target) return { ok: false, message: "That player no longer exists." };
 
     await service.entities.User.update(data.userId, { role: data.role });
+    if (data.role === "banned") {
+      await service.entities.Session.deleteMany({ where: { userId: data.userId } }).catch(() => {});
+    }
     return { ok: true, role: data.role };
   });
 
@@ -595,8 +598,8 @@ export const setUserPermission = createServerFn({ method: "POST" })
     if (!PERMISSION_IDS.includes(data.permission)) {
       return { ok: false, message: "Unknown permission." };
     }
-    if (data.userId === me.id && String(me.email || "").toLowerCase() !== OWNER_EMAIL) {
-      return { ok: false, message: `Your own permissions are locked — email ${OWNER_EMAIL}.` };
+    if (data.userId === me.id && !isOwner(me)) {
+      return { ok: false, message: "Your own permissions are locked." };
     }
 
     const service = context.getBase44().asServiceRole;

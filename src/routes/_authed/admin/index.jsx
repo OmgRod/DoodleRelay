@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Flag, Lock, Palette, ShieldCheck, Users } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
-import { can, OWNER_EMAIL } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 
 export const Route = createFileRoute("/_authed/admin/")({
   ssr: false,
@@ -21,11 +21,7 @@ function AdminPortalPage() {
           </span>
           <h1 className="mt-4 font-display text-xl font-semibold text-ink">Admins only</h1>
           <p className="mt-2 text-sm leading-relaxed text-ink/55">
-            Your account can't open the admin panel. Ask an admin to grant it, or email{" "}
-            <a href={`mailto:${OWNER_EMAIL}`} className="font-semibold text-ink underline">
-              {OWNER_EMAIL}
-            </a>
-            .
+            Your account can't open the admin panel. Ask an admin to grant it.
           </p>
           <Link
             to="/"

@@ -4,7 +4,7 @@ import { ArrowLeft, Lock, Plus, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import { can, OWNER_EMAIL } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import DoodleCanvas from "@/components/game/DoodleCanvas";
 import DrawToolbar from "@/components/game/DrawToolbar";
 import StrokeBoard from "@/components/game/StrokeBoard";
@@ -64,7 +64,7 @@ function AdminShowcasePage() {
           </span>
           <h1 className="mt-4 font-display text-xl font-semibold text-ink">Admins only</h1>
           <p className="mt-2 text-sm text-ink/55">
-            Contact <a href={`mailto:${OWNER_EMAIL}`} className="underline">{OWNER_EMAIL}</a>.
+            Ask another admin to grant access.
           </p>
         </div>
       </div>

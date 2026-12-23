@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Crown, Lock, ShieldCheck, Trash2, Ban } from "lucide-react";
 import { setUserPermission, setUserRole, deleteUser } from "@/lib/server-fns";
@@ -12,6 +13,7 @@ const ROLES = [
 ];
 
 export default function PlayerRow({ player, me, canManage, busyId }) {
+  const router = useRouter();
   const [perms, setPerms] = useState(player.permissions || []);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -23,13 +25,21 @@ export default function PlayerRow({ player, me, canManage, busyId }) {
   const setRole = useServerFn(setUserRole);
   const removeUser = useServerFn(deleteUser);
 
+  useEffect(() => {
+    setPerms(player.permissions || []);
+  }, [player.permissions]);
+
   const toggle = async (permission) => {
     const enabled = !perms.includes(permission);
     setBusy(permission);
     setError("");
     const result = await save({ data: { userId: player.id, permission, enabled } }).catch(() => null);
-    if (result?.ok) setPerms(result.permissions);
-    else setError(result?.message || "That didn't save. Try again.");
+    if (result?.ok) {
+      setPerms(result.permissions);
+      await router.invalidate();
+    } else {
+      setError(result?.message || "That didn't save. Try again.");
+    }
     setBusy("");
   };
 
@@ -38,7 +48,11 @@ export default function PlayerRow({ player, me, canManage, busyId }) {
     setError("");
     const result = await setRole({ data: { userId: player.id, role } }).catch(() => null);
     setBusy("");
-    if (!result || !result.ok) setError("That didn't save. Try again.");
+    if (result?.ok) {
+      await router.invalidate();
+    } else {
+      setError(result?.message || "That didn't save. Try again.");
+    }
   };
 
   const onDelete = async () => {
@@ -46,7 +60,11 @@ export default function PlayerRow({ player, me, canManage, busyId }) {
     setBusy(player.id);
     const result = await removeUser({ data: { userId: player.id } }).catch(() => null);
     setBusy("");
-    if (!result || !result.ok) setError("Couldn't delete that player.");
+    if (result?.ok) {
+      await router.invalidate();
+    } else {
+      setError(result?.message || "Couldn't delete that player.");
+    }
   };
 
   const rowBusy = busy === player.id || busyId === player.id;

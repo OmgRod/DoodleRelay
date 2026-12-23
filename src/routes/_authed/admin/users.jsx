@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, ShieldCheck, Trash2, Search, Lock, ChevronLeft, ChevronRight } from "lucide-react";
 import { adminOverview, setUserRole, deleteUser } from "@/lib/server-fns";
 import { useAuth } from "@/lib/AuthContext";
-import { OWNER_EMAIL, can, isAdmin, isOwner } from "@/lib/permissions";
+import { can, isAdmin, isOwner } from "@/lib/permissions";
 import AdminStats from "@/components/admin/AdminStats";
 import PlayerRow from "@/components/admin/PlayerRow";
 import RecentGames from "@/components/admin/RecentGames";
@@ -80,11 +80,7 @@ function AdminPage() {
           </span>
           <h1 className="mt-4 font-display text-xl font-semibold text-ink">Admins only</h1>
           <p className="mt-2 text-sm leading-relaxed text-ink/55">
-            Your account can't open the admin panel. Ask an admin to grant it, or email{" "}
-            <a href={`mailto:${OWNER_EMAIL}`} className="font-semibold text-ink underline">
-              {OWNER_EMAIL}
-            </a>
-            .
+            Your account can't open the admin panel. Ask an admin to grant it.
           </p>
           <Link
             to="/"
@@ -223,11 +219,7 @@ function AdminPage() {
         <div className="mt-6 rounded-2xl border border-sunny/50 bg-sunny/10 px-4 py-3">
           <p className="text-sm leading-relaxed text-ink/65">
             Admins can give permissions to anyone but themselves. Need one on your own account?
-            Email{" "}
-            <a href={`mailto:${OWNER_EMAIL}`} className="font-semibold text-ink underline">
-              {OWNER_EMAIL}
-            </a>
-            .
+            Ask another admin.
           </p>
         </div>
       </div>

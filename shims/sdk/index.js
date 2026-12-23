@@ -11,6 +11,17 @@ const DATABASE_URL =
   process.env.DATABASE_URL ||
   "postgresql://doodlerelay:doodlerelay_password@postgres:5432/doodlerelay?schema=public";
 
+function isOwnerEmail(email) {
+  const raw = (typeof process !== "undefined" && process.env && (process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL)) || "";
+  const target = String(email || "").trim().toLowerCase();
+  if (!target) return false;
+  return String(raw)
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(target);
+}
+
 let prismaPromise;
 async function getPrisma() {
   if (typeof window !== "undefined") return null;
@@ -294,11 +305,19 @@ function makeServerAuth(token) {
       const session = await db.Session.findUnique({ where: { token }, include: { user: true } });
       const user = session && session.expiresAt >= new Date() ? session.user : await db.User.findUnique({ where: { id: token } });
       if (!user) throw Object.assign(new Error("Invalid token"), { status: 401 });
+      if (user.role === "banned") throw Object.assign(new Error("This account has been banned."), { status: 403 });
       let permissions = user.permissions;
       if (typeof permissions === "string") {
         try { permissions = JSON.parse(permissions); } catch { /* ignore */ }
       }
-      return { id: user.id, email: user.email, full_name: user.full_name, role: user.role, permissions };
+      return {
+        id: user.id,
+        email: user.email,
+        full_name: user.full_name,
+        role: user.role,
+        permissions,
+        isOwner: isOwnerEmail(user.email),
+      };
     },
     hasToken() { return !!token; },
     setToken() { /* server-side: token is fixed at client creation */ },

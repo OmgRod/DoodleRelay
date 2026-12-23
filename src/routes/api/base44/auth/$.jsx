@@ -34,8 +34,14 @@ import {
 } from "@/lib/mfa.server";
 import { startOAuthSignIn, readOAuthToken, clearAuthJsCookies, secureCookieHeader } from "@/lib/authjs.server";
 import { isOfficialRoom } from "../../../../../shims/sdk/actors.js";
+import { isOwnerEmail } from "@/lib/admin.server";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+// Admins are users with the admin role, plus accounts listed in ADMIN_EMAILS.
+function isAdminAccount(user) {
+  return Boolean(user) && (user.role === "admin" || isOwnerEmail(user.email));
+}
 
 // Helper: extract bearer token from request
 function bearerToken(request) {
@@ -60,6 +66,10 @@ async function getSessionUser(request) {
     }
     if (session.expiresAt < new Date()) {
       console.warn(`[auth] session expired for user ${payload.userId}`);
+      return null;
+    }
+    if (session.user?.role === "banned") {
+      console.warn(`[auth] banned user ${session.user.id} tried to use a session`);
       return null;
     }
     return session.user;
@@ -198,6 +208,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               linkedProviders: oauthAccounts.map((a) => a.provider),
               role: user.role,
               permissions,
+              isOwner: isOwnerEmail(user.email),
               twoFactor: {
                 totp: !!(await db.TotpCredential.findFirst({ where: { userId: user.id, verified: true } })),
                 passkeys: await db.PasskeyCredential.count({ where: { userId: user.id } }),
@@ -248,7 +259,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
         }
 
         if (path === "admin-reports") {
-          if (!user || user.role !== "admin") return errorResponse("Forbidden", 403);
+          if (!isAdminAccount(user)) return errorResponse("Forbidden", 403);
           const db = await getPrisma();
           const reports = await db.Report.findMany({
             orderBy: { created_at: "desc" },
@@ -266,7 +277,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           const db = await getPrisma();
           const user = await getSessionUser(request);
           const where = {};
-          const adminView = showHidden && !!user && user.role === "admin";
+          const adminView = showHidden && isAdminAccount(user);
           if (!adminView) {
             where.hidden = false;
             where.visibility = "public";
@@ -313,7 +324,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           const doodleId = path.slice("doodle-likes-".length);
           const db = await getPrisma();
           const doodle = await db.Doodle.findUnique({ where: { id: doodleId } });
-          if (!doodle || (doodle.visibility === "private" && (!user || (user.id !== doodle.created_by_id && user.role !== "admin")))) {
+          if (!doodle || (doodle.visibility === "private" && (!user || (user.id !== doodle.created_by_id && !isAdminAccount(user))))) {
             return errorResponse("Doodle not found", 404);
           }
           const likes = await db.DoodleLike.findMany({ where: { doodleId } });
@@ -614,6 +625,13 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               }).catch(() => {});
             }
 
+            if (dbUser.role === "banned") {
+              return new Response(null, {
+                status: 302,
+                headers: headersFor(`${publicOrigin}/login?error=${encodeURIComponent("This account has been banned.")}`),
+              });
+            }
+
             const loginResult = await createLoginResult(db, dbUser, request);
             const dest = new URL("/login", publicOrigin);
             if (loginResult.access_token) dest.searchParams.set("oauth_token", loginResult.access_token);
@@ -705,6 +723,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           }
           const user = await db.User.findUnique({ where: { email } });
           if (!user) return errorResponse("That code didn't work. Check it, or get a new one.", 400);
+          if (user.role === "banned") return errorResponse("This account has been banned.", 403);
 
           const record = await db.AuthToken.findFirst({
             where: { email, purpose: "register", expiresAt: { gt: new Date() } },
@@ -738,6 +757,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
 
           const valid = await bcrypt.compare(password, user.passwordHash || "");
           if (!valid) return errorResponse("Invalid email or password", 401);
+          if (user.role === "banned") return errorResponse("This account has been banned.", 403);
 
           return json(await createLoginResult(db, user, request));
         }
@@ -782,6 +802,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             });
           }
 
+          if (user.role === "banned") return errorResponse("This account has been banned.", 403);
           return json(await createLoginResult(db, user, request));
         }
 
@@ -945,7 +966,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
         // ── Admin moderation actions ──
         if (path === "admin-action") {
           const user = await getSessionUser(request);
-          if (!user || user.role !== "admin") return errorResponse("Forbidden", 403);
+          if (!isAdminAccount(user)) return errorResponse("Forbidden", 403);
           const { action, targetId, reportId } = body;
           if (action === "delete_doodle" && targetId) {
             await db.Doodle.deleteMany({ where: { id: targetId } });
@@ -1342,6 +1363,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (!payload || payload.purpose !== "mfa") return errorResponse("Sign in expired. Try again.", 401);
           const user = await db.User.findUnique({ where: { id: payload.userId } });
           if (!user) return errorResponse("Sign in expired. Try again.", 401);
+          if (user.role === "banned") return errorResponse("This account has been banned.", 403);
           const passkeys = await db.PasskeyCredential.findMany({ where: { userId: user.id } });
           if (!passkeys.length) return errorResponse("No passkey is set up for this account.", 400);
           const { rpID } = rpFromRequest(request);
@@ -1361,6 +1383,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (!payload || payload.purpose !== "passkey-login") return errorResponse("Passkey sign-in expired. Try again.", 401);
           const user = await db.User.findUnique({ where: { id: payload.userId } });
           if (!user) return errorResponse("Passkey sign-in expired. Try again.", 401);
+          if (user.role === "banned") return errorResponse("This account has been banned.", 403);
           const credId = String((body.response && body.response.id) || "");
           const row = await db.PasskeyCredential.findFirst({ where: { userId: user.id, credentialID: credId } });
           if (!row) return errorResponse("That passkey is not set up for this account.", 400);
@@ -1397,6 +1420,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (!payload || payload.purpose !== "mfa") return errorResponse("Sign in expired. Try again.", 401);
           const user = await db.User.findUnique({ where: { id: payload.userId } });
           if (!user) return errorResponse("Sign in expired. Try again.", 401);
+          if (user.role === "banned") return errorResponse("This account has been banned.", 403);
           if (!user.emailMfaEnabled || !emailTwoFactorConfigured()) return errorResponse("Email codes are not enabled", 400);
           const code = sixDigitCode();
           try {
@@ -1415,6 +1439,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (!payload || payload.purpose !== "mfa") return errorResponse("Sign in expired. Try again.", 401);
           const user = await db.User.findUnique({ where: { id: payload.userId } });
           if (!user) return errorResponse("Sign in expired. Try again.", 401);
+          if (user.role === "banned") return errorResponse("This account has been banned.", 403);
           const method = String(body.method || "").toLowerCase();
           let ok = false;
           if (method === "totp") {

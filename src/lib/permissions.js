@@ -1,5 +1,3 @@
-export const OWNER_EMAIL = "rod@omgrod.me";
-
 export const PERMISSIONS = [
   {
     id: "admin_panel",
@@ -24,8 +22,13 @@ export function isAdmin(user) {
   return user?.role === "admin";
 }
 
+/**
+ * Owner emails are configured on the server with ADMIN_EMAILS.
+ * The server sets `isOwner` on the user it sends to the browser.
+ * Never match an email in browser code.
+ */
 export function isOwner(user) {
-  return String(user?.email || "").trim().toLowerCase() === OWNER_EMAIL;
+  return Boolean(user?.isOwner);
 }
 
 export function permissionList(user) {

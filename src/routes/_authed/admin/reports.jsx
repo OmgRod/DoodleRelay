@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, Ban, Check, ChevronLeft, ChevronRight, Clock, Flag, Lock, RefreshCw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
-import { can, OWNER_EMAIL } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import StrokeBoard from "@/components/game/StrokeBoard";
@@ -87,7 +87,7 @@ function AdminReportsPage() {
         <div className="max-w-md rounded-3xl border border-ink/10 bg-white p-8 text-center">
           <Lock className="mx-auto h-8 w-8 text-berry" />
           <h1 className="mt-4 font-display text-xl font-semibold text-ink">Admins only</h1>
-          <p className="mt-2 text-sm text-ink/55">Contact {OWNER_EMAIL}.</p>
+          <p className="mt-2 text-sm text-ink/55">Ask another admin to grant access.</p>
         </div>
       </div>
     );
