@@ -18,6 +18,16 @@ const FIRST_RESEND_SECONDS = 60;
 const INVALID_CODE = "That code didn't work. Check it, or get a new one.";
 const TOO_MANY_ATTEMPTS = "Too many attempts. Wait a minute and try again.";
 const CODE_REFUSED = "This email can't sign in with a code. Use single sign-on if your organization has it, or contact the app admin.";
+// Auth.js (NextAuth core) sends error codes to /login?error=…
+const OAUTH_ERRORS = {
+  AccessDenied: "Sign-in was cancelled or denied.",
+  Configuration: "This sign-in method is not set up correctly.",
+  OAuthAccountNotLinked: "This email is already registered with another sign-in method.",
+  OAuthCallback: "Unable to sign in with that provider. Try again.",
+  OAuthCallbackError: "Unable to sign in with that provider. Try again.",
+  OAuthSignin: "Unable to start sign-in. Try again.",
+  Verification: "That sign-in link has expired. Try again.",
+};
 
 function codeFailure(err, fallback) {
   if (err.status === 429) return TOO_MANY_ATTEMPTS;
@@ -67,7 +77,7 @@ export function LoginPage() {
       return;
     }
     if (oauthError) {
-      setError(oauthError);
+      setError(OAUTH_ERRORS[oauthError] || oauthError);
     }
     const challengeToken = params.get("mfa_challenge");
     if (challengeToken) {

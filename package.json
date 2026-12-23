@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@auth/core": "^0.41.3",
     "@base44/sdk": "file:./shims/sdk",
     "@base44/vite-plugin": "file:./shims/vite-plugin",
     "@hello-pangea/dnd": "^18.0.1",
@@ -105,6 +106,9 @@
   },
   "overrides": {
     "undici": "7.30.1",
-    "sharp": "0.35.5"
+    "sharp": "0.35.5",
+    "@simplewebauthn/browser": "$@simplewebauthn/browser",
+    "@simplewebauthn/server": "$@simplewebauthn/server",
+    "nodemailer": "$nodemailer"
   }
 }

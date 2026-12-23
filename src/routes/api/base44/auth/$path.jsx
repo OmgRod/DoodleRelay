@@ -27,6 +27,7 @@ import {
   hashCode,
   sendTwoFactorEmail,
 } from "@/lib/mfa.server";
+import { startOAuthSignIn, readOAuthToken, clearAuthJsCookies, secureCookieHeader } from "@/lib/authjs.server";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -421,175 +422,113 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
           });
         }
 
-        // ── OAuth2 Start: /api/base44/auth/oauth-<provider> ──
+        // ── OAuth2 Start: /api/base44/auth/oauth-<provider> (Auth.js core) ──
         if (path.startsWith("oauth-") && !path.startsWith("oauth-callback-")) {
           const provider = path.slice("oauth-".length).toLowerCase();
+          if (!["google", "github", "discord"].includes(provider) || !oauthConfigured(provider)) {
+            return errorResponse("OAuth provider not configured", 400);
+          }
           const url = new URL(request.url);
-          const returnTo = url.searchParams.get("returnTo") || "/";
+          let returnTo = url.searchParams.get("returnTo") || "/";
+          if (!returnTo.startsWith("/") || returnTo.startsWith("//")) returnTo = "/";
           const linkToken = url.searchParams.get("linkToken") || "";
           let linkUserId = null;
           if (linkToken) {
             try {
               const payload = jwt.verify(linkToken, JWT_SECRET);
               if (payload?.userId) linkUserId = payload.userId;
-            } catch { /* ignore */ }
+            } catch { /* ignore a bad link token and sign in normally */ }
           }
           const publicOrigin = getPublicOrigin(request);
-          const callbackUrl = `${publicOrigin}/api/base44/auth/oauth-callback-${provider}`;
-          const state = Buffer.from(JSON.stringify({ returnTo, linkUserId })).toString("base64url");
-
-          if (provider === "google") {
-            const clientId = process.env.GOOGLE_CLIENT_ID;
-            if (!clientId || !oauthConfigured("google")) return errorResponse("Google OAuth not configured", 400);
-            const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-            authUrl.searchParams.set("client_id", clientId);
-            authUrl.searchParams.set("redirect_uri", callbackUrl);
-            authUrl.searchParams.set("response_type", "code");
-            authUrl.searchParams.set("scope", "openid email profile");
-            authUrl.searchParams.set("state", state);
-            return Response.redirect(authUrl.toString(), 302);
+          const completionUrl = `${publicOrigin}/api/base44/auth/oauth-complete?returnTo=${encodeURIComponent(returnTo)}`;
+          try {
+            const started = await startOAuthSignIn(provider, publicOrigin, completionUrl);
+            if (!started) return errorResponse("OAuth provider not configured", 400);
+            const headers = new Headers();
+            headers.set("Location", started.location);
+            headers.set("Cache-Control", "no-store");
+            for (const cookie of started.cookies) headers.append("Set-Cookie", cookie);
+            if (linkUserId) {
+              const secure = secureCookieHeader(publicOrigin);
+              const linkJwt = signToken({ purpose: "oauth-link", userId: linkUserId }, "15m");
+              headers.append(
+                "Set-Cookie",
+                `oauth_link=${encodeURIComponent(linkJwt)}; Path=/api/base44/auth/oauth-complete; Max-Age=900; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
+              );
+            }
+            return new Response(null, { status: 302, headers });
+          } catch (err) {
+            console.error(`[oauth:${provider}] start error:`, err);
+            return Response.redirect(
+              `${publicOrigin}/login?error=${encodeURIComponent(`Unable to sign in with ${provider}`)}`,
+              302,
+            );
           }
-
-          if (provider === "github") {
-            const clientId = process.env.GITHUB_CLIENT_ID;
-            if (!clientId || !oauthConfigured("github")) return errorResponse("GitHub OAuth not configured", 400);
-            const authUrl = new URL("https://github.com/login/oauth/authorize");
-            authUrl.searchParams.set("client_id", clientId);
-            authUrl.searchParams.set("redirect_uri", callbackUrl);
-            authUrl.searchParams.set("scope", "read:user user:email");
-            authUrl.searchParams.set("state", state);
-            return Response.redirect(authUrl.toString(), 302);
-          }
-
-          if (provider === "discord") {
-            const clientId = process.env.DISCORD_CLIENT_ID;
-            if (!clientId || !oauthConfigured("discord")) return errorResponse("Discord OAuth not configured", 400);
-            const authUrl = new URL("https://discord.com/api/oauth2/authorize");
-            authUrl.searchParams.set("client_id", clientId);
-            authUrl.searchParams.set("redirect_uri", callbackUrl);
-            authUrl.searchParams.set("response_type", "code");
-            authUrl.searchParams.set("scope", "identify email");
-            authUrl.searchParams.set("state", state);
-            return Response.redirect(authUrl.toString(), 302);
-          }
-
-          return errorResponse("Unsupported OAuth provider", 400);
         }
 
-        // ── OAuth2 Callback: /api/base44/auth/oauth-callback-<provider> ──
-        if (path.startsWith("oauth-callback-")) {
-          const provider = path.slice("oauth-callback-".length).toLowerCase();
+        // ── OAuth finish: /api/base44/auth/oauth-complete (called back by Auth.js) ──
+        if (path === "oauth-complete") {
           const url = new URL(request.url);
-          const code = url.searchParams.get("code");
-          const stateRaw = url.searchParams.get("state") || "";
-          let returnTo = "/";
-          let linkUserId = null;
-          try {
-            const parsed = JSON.parse(Buffer.from(stateRaw, "base64url").toString("utf8"));
-            if (parsed?.returnTo && String(parsed.returnTo).startsWith("/")) returnTo = parsed.returnTo;
-            if (parsed?.linkUserId) linkUserId = String(parsed.linkUserId);
-          } catch { /* ignore */ }
-
+          let returnTo = url.searchParams.get("returnTo") || "/";
+          if (!returnTo.startsWith("/") || returnTo.startsWith("//")) returnTo = "/";
           const publicOrigin = getPublicOrigin(request);
+          const secure = secureCookieHeader(publicOrigin);
 
-          if (!code) {
-            return Response.redirect(`${publicOrigin}/login?error=${encodeURIComponent("OAuth sign-in was cancelled")}`, 302);
+          const failHeaders = () => {
+            const headers = new Headers();
+            headers.set("Location", `${publicOrigin}/login?error=${encodeURIComponent("Unable to sign in with that provider")}`);
+            headers.set("Cache-Control", "no-store");
+            for (const cookie of clearAuthJsCookies(publicOrigin)) headers.append("Set-Cookie", cookie);
+            headers.append(
+              "Set-Cookie",
+              `oauth_link=; Path=/api/base44/auth/oauth-complete; Max-Age=0; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
+            );
+            return headers;
+          };
+
+          const token = await readOAuthToken(request, publicOrigin);
+          const provider = String(token?.oauthProvider || "").toLowerCase();
+          const providerAccountId = String(token?.oauthProviderAccountId || "");
+          const accessToken = String(token?.oauthAccessToken || "");
+          const email = String(token?.oauthEmail || "").trim();
+          const fullName = String(token?.oauthName || "").trim() || email.split("@")[0] || "Player";
+          if (!token || !["google", "github", "discord"].includes(provider) || !providerAccountId || !email) {
+            return new Response(null, { status: 302, headers: failHeaders() });
           }
 
-          const callbackUrl = `${publicOrigin}/api/base44/auth/oauth-callback-${provider}`;
-          let providerAccountId = "";
-          let email = "";
-          let fullName = "";
-          let accessToken = "";
+          let linkUserId = null;
+          const cookieHeader = request.headers.get("cookie") || "";
+          const linkMatch = cookieHeader.match(/(?:^|;\s*)oauth_link=([^;]+)/);
+          if (linkMatch) {
+            const payload = verifyToken(decodeURIComponent(linkMatch[1]));
+            if (payload?.purpose === "oauth-link" && payload.userId) linkUserId = payload.userId;
+          }
 
           try {
-            if (provider === "google") {
-              const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
-                method: "POST",
-                headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                body: new URLSearchParams({
-                  code,
-                  client_id: process.env.GOOGLE_CLIENT_ID || "",
-                  client_secret: process.env.GOOGLE_CLIENT_SECRET || "",
-                  redirect_uri: callbackUrl,
-                  grant_type: "authorization_code",
-                }),
-              });
-              const tokenData = await tokenRes.json();
-              if (!tokenRes.ok || !tokenData.access_token) throw new Error("Google token exchange failed");
-              accessToken = tokenData.access_token;
-
-              const userRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
-                headers: { Authorization: `Bearer ${accessToken}` },
-              });
-              const profile = await userRes.json();
-              providerAccountId = String(profile.id || "");
-              email = String(profile.email || "");
-              fullName = String(profile.name || email.split("@")[0] || "Player");
-            } else if (provider === "github") {
-              const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
-                method: "POST",
-                headers: { Accept: "application/json", "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  client_id: process.env.GITHUB_CLIENT_ID || "",
-                  client_secret: process.env.GITHUB_CLIENT_SECRET || "",
-                  code,
-                  redirect_uri: callbackUrl,
-                }),
-              });
-              const tokenData = await tokenRes.json();
-              if (!tokenRes.ok || !tokenData.access_token) throw new Error("GitHub token exchange failed");
-              accessToken = tokenData.access_token;
-
-              const userRes = await fetch("https://api.github.com/user", {
-                headers: { Authorization: `Bearer ${accessToken}`, "User-Agent": "DoodleRelay" },
-              });
-              const profile = await userRes.json();
-              providerAccountId = String(profile.id || "");
-              fullName = String(profile.name || profile.login || "Player");
-              email = String(profile.email || "");
-              if (!email) {
-                const emailsRes = await fetch("https://api.github.com/user/emails", {
-                  headers: { Authorization: `Bearer ${accessToken}`, "User-Agent": "DoodleRelay" },
-                });
-                const emails = await emailsRes.json();
-                const primary = Array.isArray(emails) ? emails.find((e) => e.primary) || emails[0] : null;
-                email = String(primary?.email || `${profile.login || providerAccountId}@github.local`);
-              }
-            } else if (provider === "discord") {
-              const tokenRes = await fetch("https://discord.com/api/oauth2/token", {
-                method: "POST",
-                headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                body: new URLSearchParams({
-                  client_id: process.env.DISCORD_CLIENT_ID || "",
-                  client_secret: process.env.DISCORD_CLIENT_SECRET || "",
-                  grant_type: "authorization_code",
-                  code,
-                  redirect_uri: callbackUrl,
-                }),
-              });
-              const tokenData = await tokenRes.json();
-              if (!tokenRes.ok || !tokenData.access_token) throw new Error("Discord token exchange failed");
-              accessToken = tokenData.access_token;
-
-              const userRes = await fetch("https://discord.com/api/users/@me", {
-                headers: { Authorization: `Bearer ${accessToken}` },
-              });
-              const profile = await userRes.json();
-              providerAccountId = String(profile.id || "");
-              fullName = String(profile.global_name || profile.username || "Player");
-              email = String(profile.email || `${providerAccountId}@discord.local`);
-            } else {
-              throw new Error("Unsupported provider");
-            }
-
-            if (!providerAccountId || !email) throw new Error("Missing profile info");
-
             const db = await getPrisma();
-            let oauthAccount = await db.OAuthAccount.findFirst({
+            const oauthAccount = await db.OAuthAccount.findFirst({
               where: { provider, providerAccountId },
               include: { user: true },
             });
+
+            const headersFor = (location) => {
+              const headers = new Headers();
+              headers.set("Location", location);
+              headers.set("Cache-Control", "no-store");
+              for (const cookie of clearAuthJsCookies(publicOrigin)) headers.append("Set-Cookie", cookie);
+              headers.append(
+                "Set-Cookie",
+                `oauth_link=; Path=/api/base44/auth/oauth-complete; Max-Age=0; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
+              );
+              return headers;
+            };
+
+            if (linkUserId && oauthAccount && oauthAccount.userId !== linkUserId) {
+              return new Response(null, {
+                status: 302,
+                headers: headersFor(`${publicOrigin}/login?error=${encodeURIComponent("That provider is already linked to another account")}`),
+              });
+            }
 
             let dbUser = linkUserId
               ? await db.User.findUnique({ where: { id: linkUserId } })
@@ -615,17 +554,22 @@ export const Route = createFileRoute("/api/base44/auth/$path")({
                   access_token: accessToken,
                 },
               });
+            } else if (accessToken) {
+              await db.OAuthAccount.update({
+                where: { id: oauthAccount.id },
+                data: { access_token: accessToken, email },
+              }).catch(() => {});
             }
 
             const loginResult = await createLoginResult(db, dbUser, request);
-            const dest = new URL("/login", url.origin);
+            const dest = new URL("/login", publicOrigin);
             if (loginResult.access_token) dest.searchParams.set("oauth_token", loginResult.access_token);
             else dest.searchParams.set("mfa_challenge", loginResult.challenge_token);
             dest.searchParams.set("returnTo", returnTo);
-            return Response.redirect(dest.toString(), 302);
+            return new Response(null, { status: 302, headers: headersFor(dest.toString()) });
           } catch (err) {
-            console.error(`[oauth:${provider}] callback error:`, err);
-            return Response.redirect(`${url.origin}/login?error=${encodeURIComponent(`Unable to sign in with ${provider}`)}`, 302);
+            console.error(`[oauth:${provider}] complete error:`, err);
+            return new Response(null, { status: 302, headers: failHeaders() });
           }
         }
 

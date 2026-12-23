@@ -2,8 +2,7 @@ import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
 
-// NEXTAUTH_SECRET is the old name kept in the env file: use it as a fallback so it still does something.
-export const JWT_SECRET = process.env.JWT_SECRET || process.env.NEXTAUTH_SECRET || "doodlerelay-local-secret-change-in-production";
+export const JWT_SECRET = process.env.JWT_SECRET || "doodlerelay-local-secret-change-in-production";
 
 // ── Signed short-lived tokens (MFA challenges, email codes, passkey challenges) ──
 
