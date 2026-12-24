@@ -25,10 +25,17 @@ IMG_DIM = IMG_SIZE * IMG_SIZE * 3
 HIDDEN = 128
 LATENT = 64
 TEMPERATURE = 0.12
+LABEL_SMOOTHING = 0.05
+MIN_TRAIN_PAIRS = 50
 
 STOPWORDS = {
     "a", "an", "the", "in", "on", "at", "with", "of", "for", "to", "and",
     "or", "who", "is", "are", "was", "very", "while", "from", "like", "its",
+    # generic relation/action words: they say nothing about the subject
+    "wearing", "wear", "wears", "holding", "holds", "hold", "carrying", "carries",
+    "riding", "rides", "ride", "reading", "reads", "eating", "eats", "drinking",
+    "drinks", "playing", "plays", "sitting", "sits", "standing", "stands",
+    "looking", "looks", "under", "over", "inside", "onto",
 }
 
 PALETTE = np.array(
@@ -192,8 +199,8 @@ def train(exemplars, logger=print, time_budget=35.0, max_steps=1400, max_epochs=
         if prompt and paths:
             entries.append((prompt, paths))
     n = len(entries)
-    if n < 2:
-        logger(f"[neural] skipped: need at least 2 public doodles (have {n})")
+    if n < MIN_TRAIN_PAIRS:
+        logger(f"[neural] skipped: need at least {MIN_TRAIN_PAIRS} prompt-doodle pairs (have {n})")
         return {
             "trained": False,
             "pairs": n,
@@ -209,7 +216,8 @@ def train(exemplars, logger=print, time_budget=35.0, max_steps=1400, max_epochs=
     batch_size = min(n, 64)
     steps = 0
     epochs = 0
-    last_loss = float("nan")
+    loss_sum = 0.0
+    loss_count = 0
     start = time.time()
     stop = False
 
@@ -234,9 +242,13 @@ def train(exemplars, logger=print, time_budget=35.0, max_steps=1400, max_epochs=
             p_col = np.exp(logits_col)
             p_col /= np.sum(p_col, axis=1, keepdims=True)
 
-            eye = np.eye(len(idx), dtype=np.float32)
-            d_row = (p_row - eye) / len(idx)
-            d_col = (p_col - eye) / len(idx)
+            # Label smoothing keeps the loss above zero and stops the model
+            # from pushing pairs apart with extreme confidence.
+            batch = len(idx)
+            eye = np.eye(batch, dtype=np.float32)
+            targets = (1.0 - LABEL_SMOOTHING) * eye + LABEL_SMOOTHING / batch
+            d_row = (p_row - targets) / batch
+            d_col = (p_col - targets) / batch
             d_logits = d_row + d_col.T
 
             d_text = (d_logits @ i_emb) / TEMPERATURE
@@ -244,17 +256,22 @@ def train(exemplars, logger=print, time_budget=35.0, max_steps=1400, max_epochs=
             text_net.step(text_net.backward(d_text, t_cache))
             img_net.step(img_net.backward(d_img, i_cache))
 
+            log_row = np.log(np.clip(p_row, 1e-8, 1.0))
+            log_col = np.log(np.clip(p_col, 1e-8, 1.0))
             loss = -0.5 * (
-                float(np.mean(np.log(np.clip(p_row[np.arange(len(idx)), np.arange(len(idx))], 1e-8, 1.0))))
-                + float(np.mean(np.log(np.clip(p_col[np.arange(len(idx)), np.arange(len(idx))], 1e-8, 1.0))))
+                float(np.mean(np.sum(targets * log_row, axis=1)))
+                + float(np.mean(np.sum(targets * log_col, axis=1)))
             )
-            last_loss = loss
+            loss_sum += loss
+            loss_count += 1
             steps += 1
             if steps >= max_steps or (time.time() - start) > time_budget:
                 stop = True
                 break
         if stop:
             break
+
+    mean_loss = loss_sum / loss_count if loss_count else float("nan")
 
     text_emb = text_net.forward(x_text)
     img_emb = img_net.forward(x_img)
@@ -281,7 +298,7 @@ def train(exemplars, logger=print, time_budget=35.0, max_steps=1400, max_epochs=
         "pairs": n,
         "steps": steps,
         "epochs": epochs,
-        "loss": float(last_loss) if math.isfinite(last_loss) else None,
+        "loss": float(mean_loss) if math.isfinite(mean_loss) else None,
         "accuracy": round(float(accuracy), 4),
         "positive_similarity": round(median_pos, 4),
         "threshold": round(float(threshold), 4),

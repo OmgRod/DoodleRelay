@@ -53,7 +53,10 @@ def _normalize_prompt(text):
 
 
 def _tokens(text):
-    return {w for w in TOKEN_RE.findall(_normalize_prompt(text)) if len(w) > 1 and w not in STOPWORDS}
+    return {
+        w for w in TOKEN_RE.findall(_normalize_prompt(text))
+        if len(w) > 1 and w not in STOPWORDS and w not in SKIP_CONCEPT_WORDS
+    }
 
 
 def _words(text):
@@ -554,9 +557,13 @@ def plan_drawing(prompt, style="any"):
 
     if not parts and img_emb is not None and query_vec is not None:
         threshold = float(state.get("threshold") or 0.2)
+        prompt_concepts = set(_ordered_concepts(prompt))
         ranked = []
         for i, ex in enumerate(exemplars):
             if _is_junk_exemplar(ex):
+                continue
+            # Never match a whole doodle on a shared filler word alone
+            if not (prompt_concepts & set(_ordered_concepts(ex.get("key")))):
                 continue
             ranked.append((float(img_emb[i] @ query_vec), ex))
         ranked.sort(key=lambda row: row[0], reverse=True)
