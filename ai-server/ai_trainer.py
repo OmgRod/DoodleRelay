@@ -21,6 +21,11 @@ import prompt_bank
 
 W = 232
 H = 216
+PALETTE_RGB = [
+    (44, 34, 73), (255, 72, 138), (255, 146, 62), (255, 206, 72),
+    (46, 213, 152), (66, 152, 237), (163, 91, 224), (250, 250, 255),
+]
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 STOPWORDS = {
     "a", "an", "the", "in", "on", "at", "with", "of", "for", "to", "and",
     "or", "who", "is", "are", "was", "very", "while", "from", "like", "its",
@@ -75,6 +80,33 @@ def _loads(value):
     return value
 
 
+def _hex_to_palette_index(hex_value):
+    r = int(hex_value[1:3], 16)
+    g = int(hex_value[3:5], 16)
+    b = int(hex_value[5:7], 16)
+    return min(
+        range(len(PALETTE_RGB)),
+        key=lambda i: (r - PALETTE_RGB[i][0]) ** 2 + (g - PALETTE_RGB[i][1]) ** 2 + (b - PALETTE_RGB[i][2]) ** 2,
+    )
+
+
+def _path_color(item):
+    """Keep the exact saved hex colour and pick its nearest palette index."""
+    raw_hex = item.get("hex")
+    hex_value = raw_hex.strip() if isinstance(raw_hex, str) else ""
+    if HEX_RE.match(hex_value):
+        hex_value = hex_value.upper()
+        return _hex_to_palette_index(hex_value), hex_value
+    raw_color = item.get("color") if item.get("color") is not None else item.get("c", 0)
+    try:
+        color = int(raw_color)
+    except Exception:
+        color = 0
+    if color < 0:
+        color = 0
+    return color % 8, None
+
+
 def _normalize_paths(raw):
     data = _loads(raw)
     if not isinstance(data, list):
@@ -96,7 +128,7 @@ def _normalize_paths(raw):
                 if max_x <= 1.6 and max_y <= 1.6:
                     coords = [[x * W, y * H] for x, y in coords]
                 points = [[round(max(0, min(W, x)), 1), round(max(0, min(H, y)), 1)] for x, y in coords]
-            color = item.get("color", 0)
+            color, hex_value = _path_color(item)
             radius = item.get("radius", 2)
         else:
             flat = item.get("p")
@@ -108,19 +140,18 @@ def _normalize_paths(raw):
                 except Exception:
                     continue
                 points.append([round(max(0, min(W, x * W)), 1), round(max(0, min(H, y * H)), 1)])
-            color = item.get("c", 0)
+            color, hex_value = _path_color(item)
             radius = 3 if int(item.get("s") or 1) >= 2 else 2
         if len(points) < 2:
             continue
         if len(points) > 56:
             step = max(1, len(points) // 48)
             points = points[::step] + [points[-1]]
-        try:
-            color = int(color) % 8
-        except Exception:
-            color = 0
         radius = 3 if int(radius or 2) >= 3 else 2
-        paths.append({"color": color, "radius": radius, "points": points})
+        path = {"color": color, "radius": radius, "points": points}
+        if hex_value:
+            path["hex"] = hex_value
+        paths.append(path)
     return paths[:80]
 
 

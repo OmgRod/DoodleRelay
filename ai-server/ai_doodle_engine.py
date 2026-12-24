@@ -1110,11 +1110,14 @@ def _fit_paths_to_box(paths, box, style, rng):
                 ny += rng.uniform(-0.5, 0.5)
             new_pts.append([round(max(3, min(W - 3, nx)), 1), round(max(3, min(H - 3, ny)), 1)])
         if len(new_pts) >= 2:
-            out.append({
+            fitted = {
                 "color": int(path.get("color", 0)) % 8,
                 "radius": 3 if path.get("radius") == 3 else 2,
                 "points": new_pts,
-            })
+            }
+            if isinstance(path.get("hex"), str) and path["hex"]:
+                fitted["hex"] = path["hex"]
+            out.append(fitted)
     return out
 
 
@@ -1180,7 +1183,7 @@ def _wearable_box(placement, main, label):
     if y1 > H - pad:
         y0 -= y1 - (H - pad)
         y1 = H - pad
-    return (max(pad, x0) / W, min(W - pad, x1) / W, max(pad, y0) / H, min(H - pad, y1) / H)
+    return (max(pad, x0) / W, max(pad, y0) / H, min(W - pad, x1) / W, min(H - pad, y1) / H)
 
 
 def _compose_parts(parts, prompt, style, rng):
@@ -1219,7 +1222,7 @@ def _compose_parts(parts, prompt, style, rng):
             out.extend(_fit_paths_to_box(part.get("paths") or [], box, style, rng))
     elif wearables:
         for part in wearables:
-            box = (0.3, 0.7, 0.2, 0.7)
+            box = (0.3, 0.2, 0.7, 0.7)
             out.extend(_fit_paths_to_box(part.get("paths") or [], box, style, rng))
     if style == "tryhard":
         for x, y in ((42, 44), (196, 60)):
@@ -1306,5 +1309,8 @@ def humanize_paths(paths, rng=None, style="any"):
         if style == "lazy" and len(new_pts) > 26:
             step = max(1, len(new_pts) // 18)
             new_pts = new_pts[::step] + [new_pts[-1]]
-        out.append({"color": int(path.get("color", 0)) % 8, "radius": 3 if path.get("radius") == 3 else 2, "points": new_pts})
+        drawn = {"color": int(path.get("color", 0)) % 8, "radius": 3 if path.get("radius") == 3 else 2, "points": new_pts}
+        if isinstance(path.get("hex"), str) and path["hex"]:
+            drawn["hex"] = path["hex"]
+        out.append(drawn)
     return out

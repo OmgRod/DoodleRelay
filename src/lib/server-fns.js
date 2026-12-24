@@ -43,6 +43,11 @@ function unit(value) {
   return Math.round(Math.max(0, Math.min(1, n)) * 1000) / 1000;
 }
 
+function pathHex(path) {
+  const hex = typeof path?.hex === "string" ? path.hex.trim() : "";
+  return /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toUpperCase() : null;
+}
+
 /** Turns whatever the model returned into the app's { c, s, p } stroke format. */
 function toStrokes(raw) {
   const paths = Array.isArray(raw?.paths) ? raw.paths : [];
@@ -71,10 +76,12 @@ function toStrokes(raw) {
       }
     }
     if (p.length >= 4) {
+      const hex = pathHex(path);
       out.push({
-        c: clamp(path.color ?? path.c ?? 0, 0, 6),
+        c: clamp(path.color ?? path.c ?? 0, 0, 7),
         s: clamp(path.size ?? path.s ?? 1, 0, 2),
         p,
+        ...(hex ? { hex } : {}),
       });
     }
   }
@@ -94,10 +101,12 @@ function pathsToStrokes(paths, width = 232, height = 216) {
       p.push(x, y);
     }
     if (p.length >= 4) {
+      const hex = pathHex(path);
       out.push({
-        c: clamp(path.color ?? path.c ?? 0, 0, 6),
+        c: clamp(path.color ?? path.c ?? 0, 0, 7),
         s: path.radius === 3 ? 2 : 1,
         p,
+        ...(hex ? { hex } : {}),
       });
     }
   }

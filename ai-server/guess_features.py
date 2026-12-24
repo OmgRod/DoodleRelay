@@ -1,5 +1,7 @@
 """Compact image features shared by the guess index builder and the guess endpoint."""
 
+import re
+
 import cv2
 import numpy as np
 from PIL import Image
@@ -65,8 +67,13 @@ def render_paths_array(paths: list[dict], width: int = 232, height: int = 216) -
         pts = path.get("points") or []
         if len(pts) < 2:
             continue
-        color_idx = int(path.get("color", 0)) % 7
-        color = tuple(int(v) for v in PALETTE_RGB[color_idx])
+        raw_hex = path.get("hex")
+        if isinstance(raw_hex, str) and re.match(r"^#[0-9a-fA-F]{6}$", raw_hex.strip()):
+            value = raw_hex.strip()
+            color = (int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16))
+        else:
+            color_idx = int(path.get("color", 0)) % len(PALETTE_RGB)
+            color = tuple(int(v) for v in PALETTE_RGB[color_idx])
         thickness = 3 if path.get("radius") == 3 else 2
         arr = np.array([[int(p[0]), int(p[1])] for p in pts], dtype=np.int32).reshape(-1, 1, 2)
         cv2.polylines(canvas, [arr], isClosed=False, color=color, thickness=thickness)

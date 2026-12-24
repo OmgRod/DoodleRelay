@@ -356,6 +356,15 @@ class GuessRequest(BaseModel):
     height: int = 216
 
 
+def _path_rgb(item: dict[str, Any]) -> tuple[int, int, int]:
+    raw_hex = item.get("hex")
+    if isinstance(raw_hex, str) and re.match(r"^#[0-9a-fA-F]{6}$", raw_hex.strip()):
+        value = raw_hex.strip()
+        return (int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16))
+    color_idx = int(item.get("color", item.get("c", 0))) % len(PALETTE_RGB)
+    return tuple(int(v) for v in PALETTE_RGB[color_idx])
+
+
 def render_strokes_to_image(
     paths: list[dict[str, Any]] | None,
     strokes: list[dict[str, Any]] | None,
@@ -369,8 +378,7 @@ def render_strokes_to_image(
             pts = path.get("points") or []
             if len(pts) < 2:
                 continue
-            color_idx = int(path.get("color", 0)) % 7
-            color = tuple(int(v) for v in PALETTE_RGB[color_idx])
+            color = _path_rgb(path)
             thickness = 3 if path.get("radius") == 3 else 2
             arr = np.array([[int(p[0]), int(p[1])] for p in pts], dtype=np.int32).reshape(-1, 1, 2)
             cv2.polylines(canvas, [arr], isClosed=False, color=color, thickness=thickness)
@@ -381,8 +389,7 @@ def render_strokes_to_image(
             flat = stroke.get("p") or []
             if len(flat) < 4:
                 continue
-            color_idx = int(stroke.get("c", 0)) % 7
-            color = tuple(int(v) for v in PALETTE_RGB[color_idx])
+            color = _path_rgb(stroke)
             thickness = 3 if (stroke.get("s") or 1) >= 2 else 2
             pts = []
             for i in range(0, len(flat) - 1, 2):
