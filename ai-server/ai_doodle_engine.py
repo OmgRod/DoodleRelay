@@ -1074,12 +1074,22 @@ def _anchor_from_paths(paths):
     }
 
 
-def _extra_prompt(prompt, exemplar_prompt):
-    """Only add accessories for words the matched real drawing does not already show."""
-    query_words = re.findall(r"[a-z0-9']+", (prompt or "").lower())
-    shown = set(re.findall(r"[a-z0-9']+", (exemplar_prompt or "").lower()))
-    extra = [word for word in query_words if word not in shown]
-    return " ".join(extra)
+WEARABLE_WORDS = {
+    "hat", "hats", "party", "birthday", "crown", "sunglasses", "glasses", "nerd",
+    "jetpack", "scarf", "bowtie", "bow", "tie", "cape", "helmet", "mask",
+}
+
+
+def _missing_accessory_words(prompt, shown_prompts):
+    """Wearable words in the prompt that none of the chosen training doodles shows.
+
+    Only attached items (hat, crown, sunglasses...) are added on top of a
+    real drawing; other words need a real training doodle or are left out.
+    """
+    query_words = set(re.findall(r"[a-z0-9']+", (prompt or "").lower()))
+    shown = set(re.findall(r"[a-z0-9']+", (shown_prompts or "").lower()))
+    extra = [word for word in query_words if word in WEARABLE_WORDS and word not in shown]
+    return " ".join(sorted(extra))
 
 
 def _fit_paths_to_box(paths, box, style, rng):
@@ -1158,20 +1168,29 @@ def _compose_parts(parts, prompt, style, rng):
 def draw_prompt(prompt, exemplar=None, style="any", rng=None, plan=None):
     rng = rng or random
     style = (style or "any").lower()
-    parts = (plan or {}).get("parts") or []
-    if len(parts) == 1 and parts[0].get("paths"):
-        shown = parts[0]
-        paths = humanize_paths(shown["paths"], rng, style)
-        if (plan or {}).get("mode") != "exact" and style != "lazy":
-            extra = _extra_prompt(prompt, shown.get("prompt") or "")
-            if extra.strip():
+    plan = plan or {}
+    parts = plan.get("parts") or []
+    if parts:
+        mode = plan.get("mode")
+        shown_prompts = " ".join(str(part.get("prompt") or "") for part in parts)
+        extra = ""
+        if mode != "exact" and style != "lazy":
+            extra = _missing_accessory_words(prompt, shown_prompts)
+        drawn = []
+        for index, part in enumerate(parts):
+            if not part.get("paths"):
+                continue
+            paths = humanize_paths(part["paths"], rng, style)
+            if index == 0 and extra:
                 anchor = _anchor_from_paths(paths)
                 paths = _add_accessories(paths, anchor, extra, rng, style)
-        return paths
-    if len(parts) >= 2:
-        composed = _compose_parts(parts, prompt, style, rng)
-        if composed:
-            return composed
+            drawn.append({"paths": paths})
+        if len(drawn) == 1:
+            return drawn[0]["paths"]
+        if len(drawn) >= 2:
+            composed = _compose_parts(drawn, prompt, style, rng)
+            if composed:
+                return composed
     if exemplar and exemplar.get("paths"):
         return humanize_paths(exemplar["paths"], rng, style)
     name, kind = _pick_recipe(prompt)
@@ -1209,11 +1228,9 @@ def humanize_paths(paths, rng=None, style="any"):
     """Add tiny hand-drawn variation to real public doodle paths."""
     rng = rng or random
     out = []
-    flip = rng.random() < 0.22
-    scale = rng.uniform(0.94, 1.05)
-    angle = rng.uniform(-0.035, 0.035)
+    # Keep the source drawing recognisable: no mirroring or rotation.
+    scale = rng.uniform(0.98, 1.02)
     cx, cy = W / 2, H / 2
-    ca, sa = math.cos(angle), math.sin(angle)
     for path in paths or []:
         pts = path.get("points") or []
         if len(pts) < 2:
@@ -1221,17 +1238,13 @@ def humanize_paths(paths, rng=None, style="any"):
         new_pts = []
         for i, pt in enumerate(pts):
             x, y = float(pt[0]), float(pt[1])
-            if flip:
-                x = W - x
-            x = (x - cx) * scale
-            y = (y - cy) * scale
-            rx = x * ca - y * sa
-            ry = x * sa + y * ca
-            jitter = 0.7 if style != "lazy" else 0.35
-            if i not in (0, len(pts) - 1):
-                rx += rng.uniform(-jitter, jitter)
-                ry += rng.uniform(-jitter, jitter)
-            new_pts.append([round(max(2, min(W - 2, cx + rx)), 1), round(max(2, min(H - 2, cy + ry)), 1)])
+            x = cx + (x - cx) * scale
+            y = cy + (y - cy) * scale
+            jitter = 0.4 if style != "lazy" else 0.2
+            if 0 < i < len(pts) - 1:
+                x += rng.uniform(-jitter, jitter)
+                y += rng.uniform(-jitter, jitter)
+            new_pts.append([round(max(2, min(W - 2, x)), 1), round(max(2, min(H - 2, y)), 1)])
         if style == "lazy" and len(new_pts) > 26:
             step = max(1, len(new_pts) // 18)
             new_pts = new_pts[::step] + [new_pts[-1]]
