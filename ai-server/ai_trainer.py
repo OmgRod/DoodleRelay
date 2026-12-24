@@ -381,17 +381,11 @@ def _markov_prompt(prompt_model, rng):
 
 
 def generate_prompt(exclude=None):
-    """Generate a fresh prompt with tiny template + bigram techniques."""
+    """Generate a fresh, grammatical prompt from the prompt bank."""
     rng = random.Random()
-    with MODEL_LOCK:
-        prompt_model = MODEL.get("prompt_model") or {}
-        has_bigrams = bool(prompt_model.get("bigrams"))
     exclude_key = _normalize_prompt(exclude)
     for _ in range(28):
-        if has_bigrams and rng.random() < 0.45:
-            text = _markov_prompt(prompt_model, rng)
-        else:
-            text = prompt_bank.generate_suggestion(rng)
+        text = prompt_bank.generate_suggestion(rng)
         text = " ".join(str(text or "").split()).strip(" .,!?")
         key = _normalize_prompt(text)
         if len(key) < 8 or len(key) > 90:
@@ -463,6 +457,10 @@ JUNK_KEY_RE = re.compile(
 def _is_junk_exemplar(ex):
     key = ex.get("key") or ""
     if JUNK_KEY_RE.match(key):
+        return True
+    if "??" in key or not re.search(r"[aeiouy]", key):
+        return True
+    if re.search(r"\b(default|test|testing|untitled|rthtrrh)\b", key):
         return True
     return False
 
@@ -718,29 +716,25 @@ def _plan_covers_prompt(prompt, plan):
     if plan.get("mode") == "exact":
         return True
     concepts = _ordered_concepts(prompt)
-    if not concepts:
+    wanted_acc = _accessory_words(prompt)
+    if not concepts and not wanted_acc:
         return plan.get("mode") == "exact"
     found = set()
+    found_acc = set()
     for part in plan.get("parts") or []:
         label = part.get("label") or ""
         if label:
             found.add(label)
+            if label in ACCESSORY_WORDS:
+                found_acc.add(label)
         found.update(_ordered_concepts(part.get("prompt") or ""))
-    return all(concept in found for concept in concepts)
+    return all(concept in found for concept in concepts) and all(acc in found_acc for acc in wanted_acc)
 
 
 def generate_drawable_prompt(exclude=None, style="any"):
-    """Pick a generated prompt that the model has matching training parts for.
-    Falls back to a real training prompt so Solo never shows an undrawable prompt."""
+    """Pick a prompt the model has matching training parts for.
+    Prefers a real training prompt so the prompt and drawing match exactly."""
     exclude_key = _normalize_prompt(exclude)
-    last_prompt = ""
-    last_plan = {"mode": "procedural", "parts": []}
-    for _ in range(18):
-        prompt = generate_prompt(exclude=exclude)
-        plan = plan_drawing(prompt, style=style)
-        last_prompt, last_plan = prompt, plan
-        if _plan_covers_prompt(prompt, plan):
-            return prompt, plan
     with MODEL_LOCK:
         exemplars = list(MODEL.get("exemplars") or [])
     choices = []
@@ -748,9 +742,24 @@ def generate_drawable_prompt(exclude=None, style="any"):
         key = ex.get("key") or ""
         if not key or key == exclude_key or _is_junk_exemplar(ex):
             continue
-        if _ordered_concepts(key):
+        if len(key) < 8 or _ordered_concepts(key) != _ordered_concepts(ex.get("prompt") or ""):
+            continue
+        if _ordered_concepts(key) or _accessory_words(key):
             choices.append(ex)
     random.Random().shuffle(choices)
+    for ex in choices[:16]:
+        prompt = ex.get("prompt") or ex.get("key") or ""
+        plan = plan_drawing(prompt, style=style)
+        if plan.get("mode") == "exact" and _plan_covers_prompt(prompt, plan):
+            return prompt, plan
+    last_prompt = ""
+    last_plan = {"mode": "procedural", "parts": []}
+    for _ in range(24):
+        prompt = generate_prompt(exclude=exclude)
+        plan = plan_drawing(prompt, style=style)
+        last_prompt, last_plan = prompt, plan
+        if _plan_covers_prompt(prompt, plan):
+            return prompt, plan
     for ex in choices[:12]:
         prompt = ex.get("prompt") or ex.get("key") or ""
         plan = plan_drawing(prompt, style=style)
@@ -799,7 +808,7 @@ def _whole_exemplar_parts(exemplars, img_emb, query_vec, concepts, wanted_acc, s
             acc_hit = len(wanted_acc & cand["acc"]) if not parts else 0
             if not shared and not acc_hit:
                 continue
-            score = cand["sim"] + 0.15 * shared - 0.06 * cand["extra"] - 0.03 * cand["acc_extra"] + 0.08 * acc_hit
+            score = cand["sim"] + 0.15 * shared - 0.06 * cand["extra"] - 0.22 * cand["acc_extra"] + 0.08 * acc_hit
             if style == "lazy":
                 score -= 0.001 * ex.get("complexity", 0)
             elif style == "tryhard":
@@ -902,7 +911,8 @@ def plan_drawing(prompt, style="any"):
         for cand in options:
             ex = cand["ex"]
             part = cand["part"]
-            score = cand["sim"] + 0.25 + 0.15 * float(part.get("score", 0) or 0)
+            extra_acc = len(_accessory_words(ex.get("key") or "") - wanted_acc)
+            score = cand["sim"] + 0.25 + 0.15 * float(part.get("score", 0) or 0) - 0.2 * extra_acc
             if style == "lazy":
                 score -= 0.0005 * ex.get("complexity", 0)
             elif style == "tryhard":
