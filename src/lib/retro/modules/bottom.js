@@ -160,6 +160,16 @@ export const BOTTOM = `
         ar: PAD_W / PAD_H,
         turn: state && state.turn !== undefined ? state.turn : 0
       });
+      if (account && strokes.length) {
+        xhrJson("POST", "/api/base44/entities/Doodle", {
+          prompt: assignment && assignment.prompt ? assignment.prompt : "",
+          strokes: strokes,
+          ar: PAD_W / PAD_H,
+          room_code: room,
+          player_name: (state && state.you && state.you.name) || name || "",
+          turn: state && state.turn !== undefined ? state.turn : 0
+        }, function () { /* saved or ignored */ });
+      }
       draw();
     });
   }
@@ -179,7 +189,7 @@ export const BOTTOM = `
       bind("cancelBtn", "click", function () {
         stopQuick();
         notice = "";
-        draw();
+        window.location.href = "/retro";
       });
       return;
     }
@@ -226,7 +236,7 @@ export const BOTTOM = `
         if (!value) return;
         name = value;
         saveName(name);
-        send({ type: "join", name: name });
+        send(joinMessage());
       });
       return;
     }

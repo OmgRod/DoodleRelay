@@ -1,5 +1,22 @@
 import { RETRO_CLIENT } from "./client.js";
 import { SUGGESTIONS, SUBJECTS, ACTIONS, TWISTS } from "../relay/prompts.js";
+import { renderRetroSite } from "./site.js";
+
+function readQuery(search, key) {
+  const query = String(search || "").replace(/^\?/, "");
+  for (const part of query.split("&")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    if (part.slice(0, eq) === key) {
+      try {
+        return decodeURIComponent(part.slice(eq + 1).replace(/\+/g, " "));
+      } catch {
+        return part.slice(eq + 1);
+      }
+    }
+  }
+  return "";
+}
 
 /**
  * The whole retro page in one response: no bundler, no framework, nothing an
@@ -7,10 +24,12 @@ import { SUGGESTIONS, SUBJECTS, ACTIONS, TWISTS } from "../relay/prompts.js";
  * wide: the top screen (5:3) is 192px tall and shows the state, the bottom
  * touch screen (4:3) is 240px tall and holds the buttons.
  */
-export function renderRetroPage({ origin }) {
+function renderGamePage({ origin, room, quick }) {
   const boot = JSON.stringify({
     appId: "",
     origin: origin || "",
+    room: room || "",
+    quick: !!quick,
     promptBank: { suggestions: SUGGESTIONS, subjects: SUBJECTS, actions: ACTIONS, twists: TWISTS },
   });
 
@@ -57,6 +76,7 @@ html,body{margin:0;padding:0;width:320px;background:#FAFAFF;color:#2C2249;font-f
 .rtext{font-size:13px;font-weight:bold;line-height:1.25;padding:3px 2px}
 .rsub{font-size:11px;line-height:1.3;padding:2px}
 .rdots{position:absolute;right:8px;bottom:5px;font-size:9px;font-weight:bold;opacity:0.6}
+#roomLabel a{color:#FAFAFF;text-decoration:none}
 </style>
 </head>
 <body>
@@ -73,4 +93,21 @@ html,body{margin:0;padding:0;width:320px;background:#FAFAFF;color:#2C2249;font-f
 <script>${RETRO_CLIENT}</script>
 </body>
 </html>`;
+}
+
+export function renderRetroPage({ origin, path = "/retro", search = "" }) {
+  const pathname = String(path || "/retro");
+
+  if (pathname === "/retro/quick") {
+    return renderGamePage({ origin, quick: true });
+  }
+
+  let room = "";
+  const roomMatch = pathname.match(/^\/retro\/room\/([^/]+)\/?$/);
+  if (roomMatch) room = decodeURIComponent(roomMatch[1] || "");
+  if (!room) room = readQuery(search, "room");
+
+  if (room) return renderGamePage({ origin, room });
+
+  return renderRetroSite({ path: pathname, search, origin });
 }

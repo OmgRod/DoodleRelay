@@ -33,6 +33,7 @@ import {
   sendPasswordResetEmail,
 } from "@/lib/mfa.server";
 import { startOAuthSignIn, readOAuthToken, clearAuthJsCookies, secureCookieHeader } from "@/lib/authjs.server";
+import { tokenFromRequest, buildSessionCookie, clearSessionCookie } from "@/lib/session-cookie";
 import { isOfficialRoom } from "../../../../../shims/sdk/actors.js";
 import { isOwnerEmail } from "@/lib/admin.server";
 import {
@@ -64,15 +65,14 @@ function profileVisibilityOf(user) {
   return user?.isProfilePublic === false ? "private" : "public";
 }
 
-// Helper: extract bearer token from request
+// Helper: extract the token from the Bearer header or the session cookie.
 function bearerToken(request) {
-  const auth = request.headers.get("authorization") || "";
-  return auth.startsWith("Bearer ") ? auth.slice(7) : null;
+  return tokenFromRequest(request);
 }
 
 // Helper: verify session token and return user
 async function getSessionUser(request) {
-  const token = bearerToken(request);
+  const token = tokenFromRequest(request);
   if (!token) return null;
   try {
     const payload = jwt.verify(token, JWT_SECRET);
@@ -113,6 +113,8 @@ async function createSession(user, request) {
       ip: request.headers.get("x-forwarded-for") || undefined,
     },
   });
+  // Also store the token in an HttpOnly cookie for the retro ES5 client.
+  appendResponseHeader("set-cookie", buildSessionCookie(token, request));
   return token;
 }
 
@@ -569,6 +571,48 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           });
         }
 
+        if (path === "liked-doodles") {
+          if (!user) return errorResponse("Unauthorized", 401);
+          const db = await getPrisma();
+          const likes = await db.DoodleLike.findMany({
+            where: { userId: user.id },
+            orderBy: { created_at: "desc" },
+            take: 200,
+          });
+          const ids = likes.map((l) => l.doodleId);
+          if (!ids.length) return json({ doodles: [] });
+          const [doodles, showcases] = await Promise.all([
+            db.Doodle.findMany({ where: { id: { in: ids } } }),
+            db.ShowcaseDoodle.findMany({ where: { id: { in: ids } } }),
+          ]);
+          const byId = new Map(doodles.map((d) => [d.id, d]));
+          for (const s of showcases) if (!byId.has(s.id)) byId.set(s.id, s);
+          const admin = isAdminAccount(user);
+          const items = [];
+          for (const like of likes) {
+            const d = byId.get(like.doodleId);
+            if (!d || d.hidden) continue;
+            if (d.visibility === "private" && d.created_by_id !== user.id && !admin) continue;
+            items.push({
+              id: d.id,
+              created_by_id: d.created_by_id || null,
+              prompt: d.prompt,
+              guess: d.guess || null,
+              strokes:
+                typeof d.strokes === "string"
+                  ? (() => { try { return JSON.parse(d.strokes); } catch { return []; } })()
+                  : d.strokes,
+              ar: d.ar || 4 / 3,
+              created_date: d.created_date,
+              room_code: d.room_code || null,
+              player_name: d.player_name || null,
+              visibility: d.visibility || "public",
+              liked_at: like.created_at,
+            });
+          }
+          return json({ doodles: items });
+        }
+
         if (path.startsWith("solo-doodle")) {
           const url = new URL(request.url);
           const style = url.searchParams.get("style") || "any";
@@ -798,6 +842,9 @@ export const Route = createFileRoute("/api/base44/auth/$")({
               const payload = jwt.verify(linkToken, JWT_SECRET);
               if (payload?.userId) linkUserId = payload.userId;
             } catch { /* ignore a bad link token and sign in normally */ }
+          } else if (returnTo.startsWith("/retro") && (await getSessionUser(request))) {
+            // Linking from the cookie-based retro client: the session cookie names the account.
+            linkUserId = (await getSessionUser(request)).id;
           }
           const publicOrigin = getPublicOrigin(request);
           const completionUrl = `${publicOrigin}/api/base44/auth/oauth-complete`;
@@ -954,6 +1001,12 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             }
 
             const loginResult = await createLoginResult(db, dbUser, request);
+            // The retro client stores its session in a cookie and returns straight to its own pages.
+            if (loginResult.access_token && returnTo.startsWith("/retro")) {
+              const headers = headersFor(`${publicOrigin}${returnTo}`);
+              headers.append("Set-Cookie", buildSessionCookie(loginResult.access_token, request));
+              return new Response(null, { status: 302, headers });
+            }
             const dest = new URL("/login", publicOrigin);
             if (loginResult.access_token) dest.searchParams.set("oauth_token", loginResult.access_token);
             else dest.searchParams.set("mfa_challenge", loginResult.challenge_token);
@@ -1173,6 +1226,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (token) {
             await db.Session.deleteMany({ where: { token } }).catch(() => {});
           }
+          appendResponseHeader("set-cookie", clearSessionCookie(request));
           return json({ ok: true });
         }
 
@@ -1673,6 +1727,25 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           }
           if (action === "dismiss_report" && reportId) {
             await db.Report.update({ where: { id: reportId }, data: { status: "dismissed" } });
+            return json({ ok: true });
+          }
+          if (action === "set_role" && targetId) {
+            const role = String(body.role || "");
+            if (!["user", "admin", "banned"].includes(role)) return errorResponse("Invalid role");
+            if (targetId === user.id && !isOwnerEmail(user.email)) return errorResponse("Your own role is locked", 400);
+            await db.User.update({ where: { id: targetId }, data: { role } }).catch(() => {});
+            if (role === "banned") {
+              await db.Session.deleteMany({ where: { userId: targetId } }).catch(() => {});
+            }
+            return json({ ok: true, role });
+          }
+          if (action === "delete_user" && targetId) {
+            if (targetId === user.id && !isOwnerEmail(user.email)) {
+              return errorResponse("You can't delete yourself", 400);
+            }
+            await db.Doodle.deleteMany({ where: { created_by_id: targetId } }).catch(() => {});
+            await db.GameRecord.deleteMany({ where: { created_by_id: targetId } }).catch(() => {});
+            await db.User.deleteMany({ where: { id: targetId } }).catch(() => {});
             return json({ ok: true });
           }
           return errorResponse("Invalid action");

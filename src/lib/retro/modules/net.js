@@ -84,6 +84,7 @@ export const NET = `
     revealKey = "";
     revealSlides = [];
     revealSlide = 0;
+    rewardKey = "";
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     if (ws) {
       try {
@@ -105,7 +106,7 @@ export const NET = `
         ws = socket;
         notice = "";
         send({ type: "sync" });
-        if (name) send({ type: "join", name: name });
+        if (name) send(joinMessage());
         draw();
       },
       message: function (msg) {
@@ -120,6 +121,7 @@ export const NET = `
           else if (changed) assignment = null;
           syncStage();
           declareHost();
+          claimReward(next);
           draw();
         } else if (msg.type === "assignment") {
           assignment = msg.assignment || null;
@@ -154,6 +156,34 @@ export const NET = `
         notice = "Connection lost. Reconnecting\\u2026";
         draw();
         scheduleReconnect();
+      }
+    });
+  }
+
+  function claimReward(next) {
+    if (!account || !next || next.phase !== "reveal") return;
+    var results = next.lastResults;
+    if (!results || !results.rewards || !next.you || next.you.seat === undefined) return;
+    var key = String(results.id || "") + ":" + account.id;
+    if (rewardKey === key) return;
+    rewardKey = key;
+    var own = null;
+    for (var i = 0; i < results.rewards.length; i++) {
+      if (results.rewards[i].seat === next.you.seat) { own = results.rewards[i]; break; }
+    }
+    if (!own) return;
+    xhrJson("POST", "/api/base44/auth/game-reward", {
+      roomCode: room || next.code || "room",
+      matchId: results.id,
+      counts: own.counts,
+      crown: own.crown,
+      scorePoints: own.scorePoints || 0
+    }, function (status, data) {
+      if (status === 200 && data) {
+        var text = "Rewards: +" + (data.xpGain || 0) + " XP, +" + (data.pointsGain || 0) + " pts";
+        if (data.crownsGain) text += ", +" + data.crownsGain + " crown";
+        notice = text;
+        draw();
       }
     });
   }

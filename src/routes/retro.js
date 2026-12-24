@@ -5,9 +5,11 @@ export const Route = createFileRoute("/retro")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const origin = new URL(request.url).origin;
+        const url = new URL(request.url);
         const html = renderRetroPage({
-          origin,
+          origin: url.origin,
+          path: url.pathname,
+          search: url.search,
         });
         return new Response(html, {
           headers: {

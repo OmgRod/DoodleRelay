@@ -20,7 +20,10 @@ export const CORE = `
     twists: ["", ", dramatically", ", on Mars"]
   };
 
-  var room = cleanCode(readParam("room"));
+  var room = cleanCode(CFG.room || readParam("room"));
+  var autoQuick = !!CFG.quick;
+  var account = null;
+  var rewardKey = "";
   var name = "";
   var connId = randomId();
   var ws = null;
@@ -51,6 +54,37 @@ export const CORE = `
 
   function el(id) { return document.getElementById(id); }
   function now() { return new Date().getTime(); }
+
+  function xhrJson(method, path, body, cb) {
+    var done = false;
+    function finish(status, data) { if (done) return; done = true; if (cb) cb(status, data); }
+    var req = null;
+    try { req = new XMLHttpRequest(); } catch (e) { req = null; }
+    if (!req) { finish(0, null); return; }
+    req.open(method, path, true);
+    if (body !== null && body !== undefined) {
+      try { req.setRequestHeader("Content-Type", "application/json"); } catch (e2) { /* ignore */ }
+    }
+    req.onreadystatechange = function () {
+      if (req.readyState !== 4) return;
+      var data = null;
+      try { data = JSON.parse(req.responseText || "{}"); } catch (e3) { data = null; }
+      finish(req.status, data);
+    };
+    req.onerror = function () { finish(0, null); };
+    try { req.send(body === null || body === undefined ? null : JSON.stringify(body)); } catch (e4) { finish(0, null); }
+  }
+
+  function joinMessage() {
+    var msg = { type: "join", name: name };
+    if (account) {
+      msg.userId = account.id;
+      if (account.profileImage) msg.profileImage = account.profileImage;
+      if (account.equipped && account.equipped.title) msg.equippedTitle = account.equipped.title;
+      if (account.equipped && account.equipped.frame) msg.equippedFrame = account.equipped.frame;
+    }
+    return msg;
+  }
 
   function readParam(key) {
     var query = window.location.search || "";

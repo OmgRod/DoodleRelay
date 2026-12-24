@@ -33,7 +33,7 @@ export const TOP = `
     list.style.overflow = "auto";
     el("status").style.display = "";
     el("sub").style.display = "";
-    el("roomLabel").innerHTML = mode === "quick" ? "QUICK JOIN" : (room ? esc(room) : "NO ROOM");
+    el("roomLabel").innerHTML = mode === "quick" ? '<a href="/retro">QUICK JOIN</a>' : (room ? '<a href="/retro">' + esc(room) + '</a>' : '<a href="/retro">NO ROOM</a>');
     el("phaseLabel").innerHTML = state ? phaseHead() + " " + timeLeft() : "";
 
     if (!state) {

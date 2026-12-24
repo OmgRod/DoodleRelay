@@ -3,6 +3,7 @@ import { getPrisma } from "@/lib/prisma.server";
 import { createClientFromRequest } from "@base44/sdk";
 import { maskProfanity } from "@/lib/profanity";
 import { isOwnerEmail } from "@/lib/admin.server";
+import { tokenFromRequest } from "@/lib/session-cookie";
 
 const ALLOWED_ENTITIES = ["User", "GameRecord", "Doodle", "DoodleCache", "ShowcaseDoodle"];
 const JSON_FIELDS = {
@@ -68,8 +69,7 @@ function errorResponse(message, status = 400) {
 }
 
 async function requestUser(request, db) {
-  const auth = request.headers.get("authorization") || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+  const token = tokenFromRequest(request);
   if (!token) return null;
   try {
     const session = await db.Session.findUnique({ where: { token }, include: { user: true } });
@@ -172,8 +172,7 @@ export const Route = createFileRoute("/api/base44/entities/$entity")({
           if (!isAdminUser(viewer)) return errorResponse("Forbidden", 403);
         }
         if ((entity === "Doodle" || entity === "GameRecord" || entity === "ShowcaseDoodle") && !data.created_by_id) {
-          const auth = request.headers.get("authorization") || "";
-          const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+          const token = tokenFromRequest(request);
           if (token) {
             const session = await db.Session.findUnique({ where: { token } }).catch(() => null);
             if (session?.userId) data.created_by_id = session.userId;

@@ -63,6 +63,19 @@ export const MAIN = `
     }
   }, 4000);
 
-  if (room) connect();
   draw();
+
+  xhrJson("GET", "/api/base44/auth/me", null, function (status, data) {
+    if (status === 200 && data && data.user) {
+      account = data.user;
+      if (!name) {
+        var display = account.full_name || (account.email ? account.email.split("@")[0] : "Player");
+        name = trimStr(display).replace(/ +/g, " ").substring(0, 16);
+        if (name) saveName(name);
+      }
+    }
+    if (room) connect();
+    else if (autoQuick && !kicked) { autoQuick = false; quickJoin(); }
+    draw();
+  });
 `;
