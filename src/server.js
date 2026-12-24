@@ -3,7 +3,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { createStartHandler, defaultStreamHandler } from "@tanstack/react-start/server";
@@ -23,6 +24,59 @@ const roomSweepTimer = setInterval(() => {
   }
 }, 60 * 1000);
 if (typeof roomSweepTimer.unref === "function") roomSweepTimer.unref();
+
+const UMAMI_URL = (process.env.UMAMI_URL || "http://umami:3000").replace(/\/+$/, "");
+
+function proxyToUmami(req, res) {
+  const reqUrl = new URL(req.url || "/", "http://localhost");
+
+  let target;
+  try {
+    target = new URL(reqUrl.pathname + reqUrl.search, `${UMAMI_URL}/`);
+  } catch (err) {
+    console.error("[umami] invalid UMAMI_URL:", err.message);
+    res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
+    res.end("Analytics server is not configured.");
+    return;
+  }
+
+  const headers = {
+    host: target.host,
+    accept: req.headers.accept || "*/*",
+    "user-agent": req.headers["user-agent"] || "",
+    "x-forwarded-for": req.headers["x-forwarded-for"] || req.socket.remoteAddress || "",
+    "x-forwarded-proto": req.headers["x-forwarded-proto"] || "http",
+    "x-forwarded-host": req.headers["x-forwarded-host"] || req.headers.host || "",
+  };
+  for (const name of [
+    "accept-language",
+    "authorization",
+    "cache-control",
+    "content-type",
+    "cookie",
+    "origin",
+    "referer",
+    "x-umami-cache",
+  ]) {
+    if (req.headers[name]) headers[name] = req.headers[name];
+  }
+
+  const makeRequest = target.protocol === "https:" ? httpsRequest : httpRequest;
+  const upstream = makeRequest(target, { method: req.method, headers }, (upRes) => {
+    if (!res.headersSent) res.writeHead(upRes.statusCode || 502, upRes.headers);
+    upRes.pipe(res);
+  });
+  upstream.on("error", (err) => {
+    console.error("[umami] proxy error:", err.message);
+    if (!res.headersSent) {
+      res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
+      res.end("Analytics server is not reachable.");
+    } else if (!res.writableEnded) {
+      res.end();
+    }
+  });
+  req.pipe(upstream);
+}
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -194,7 +248,12 @@ function tryServeStatic(req, res) {
 
 const server = createServer(async (req, res) => {
   try {
-    if (req.method === "POST" && (req.url || "").split("?")[0] === "/api/relay/rooms") {
+    const reqPath = (req.url || "").split("?")[0];
+    if (reqPath === "/admin/stats" || reqPath.startsWith("/admin/stats/")) {
+      proxyToUmami(req, res);
+      return;
+    }
+    if (req.method === "POST" && reqPath === "/api/relay/rooms") {
       const code = createOfficialRoom();
       res.writeHead(200, {
         "content-type": "application/json; charset=utf-8",
