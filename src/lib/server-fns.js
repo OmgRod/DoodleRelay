@@ -744,9 +744,10 @@ export const setUserPermission = createServerFn({ method: "POST" })
 // ── Admin AI training doodles (visibility "ai_only": hidden from the site, used by the AI server) ──
 
 const ADMIN_TRAINING_STROKE = z.object({
-  c: z.coerce.number().int().min(0).max(6),
+  c: z.coerce.number().int().min(0).max(7),
   s: z.coerce.number().int().min(0).max(2),
-  p: z.array(z.number().finite()).min(4).max(1200),
+  p: z.array(z.number().finite()).min(4).max(2000),
+  hex: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 });
 
 /** Saves an admin-drawn doodle as AI training data only. Never shown to normal players. */
@@ -755,7 +756,7 @@ export const saveTrainingDoodle = createServerFn({ method: "POST" })
   .validator(
     z.object({
       prompt: z.string().trim().min(1).max(80),
-      strokes: z.array(ADMIN_TRAINING_STROKE).min(1).max(120),
+      strokes: z.array(ADMIN_TRAINING_STROKE).min(1).max(400),
       ar: z.number().min(0.5).max(2).optional(),
     }),
   )

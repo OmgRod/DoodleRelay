@@ -40,6 +40,45 @@ function randomFromPack(packKey) {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+const MAX_STROKE_POINTS = 900;
+const MAX_TRAINING_STROKES = 400;
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+/** Fit canvas strokes into the server's save limits: complex drawings are simplified, not rejected. */
+function prepareStrokes(strokes) {
+  const out = [];
+  for (const stroke of strokes || []) {
+    const raw = Array.isArray(stroke?.p) ? stroke.p : [];
+    const pts = [];
+    for (let i = 0; i + 1 < raw.length; i += 2) {
+      const x = Number(raw[i]);
+      const y = Number(raw[i + 1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      pts.push([Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y))]);
+    }
+    if (pts.length < 2) continue;
+    let kept = pts;
+    if (pts.length > MAX_STROKE_POINTS) {
+      kept = [];
+      const step = (pts.length - 1) / (MAX_STROKE_POINTS - 1);
+      for (let i = 0; i < MAX_STROKE_POINTS; i += 1) {
+        kept.push(pts[Math.round(i * step)]);
+      }
+    }
+    const p = [];
+    for (const [x, y] of kept) {
+      p.push(Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000);
+    }
+    const c = Math.max(0, Math.min(7, Math.round(Number(stroke?.c)) || 0));
+    const s = Math.max(0, Math.min(2, Math.round(Number(stroke?.s)) || 0));
+    const next = { c, s, p };
+    if (typeof stroke?.hex === "string" && HEX_RE.test(stroke.hex)) next.hex = stroke.hex;
+    out.push(next);
+  }
+  // Keep the newest strokes if there are too many.
+  return out.length > MAX_TRAINING_STROKES ? out.slice(-MAX_TRAINING_STROKES) : out;
+}
+
 function AdminTrainPage() {
   const { user } = useAuth();
   const [prompt, setPrompt] = useState("");
@@ -104,9 +143,14 @@ function AdminTrainPage() {
       toast.error("Please keep the prompt clean - remove offensive words.");
       return;
     }
+    const prepared = prepareStrokes(strokes);
+    if (!prepared.length) {
+      toast.error("Draw something first.");
+      return;
+    }
     setSaving(true);
     const result = await saveFn({
-      data: { prompt: cleanPrompt, strokes, ar: 4 / 3 },
+      data: { prompt: cleanPrompt, strokes: prepared, ar: 4 / 3 },
     }).catch(() => null);
     setSaving(false);
     if (result?.ok) {

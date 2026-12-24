@@ -24,6 +24,9 @@ H = 216
 STOPWORDS = {
     "a", "an", "the", "in", "on", "at", "with", "of", "for", "to", "and",
     "or", "who", "is", "are", "was", "very", "while", "from", "like", "its",
+    # relation words describe placement, not the object itself
+    "among", "between", "beside", "behind", "above", "below", "near", "next",
+    "into", "through", "across", "around", "towards", "toward", "by", "as",
 }
 TOKEN_RE = re.compile(r"[a-z0-9']+")
 WORD_RE = re.compile(r"[a-z0-9']+")
@@ -466,33 +469,6 @@ def _ordered_concepts(prompt):
     return out
 
 
-def _pick_for_concept(tok, candidates, img_emb, ex_index, query_vec, style, rng):
-    scored = []
-    for ex in candidates or []:
-        if _is_junk_exemplar(ex):
-            continue
-        idx = ex_index.get(ex.get("id"))
-        sim = 0.0
-        if img_emb is not None and query_vec is not None and idx is not None:
-            sim = float(img_emb[idx] @ query_vec)
-        simplicity = 1.0 / (1.0 + max(0, len(ex.get("tokens") or []) - 1))
-        scored.append((sim + 0.05 * simplicity, sim, ex))
-    if not scored:
-        return None, 0.0
-    scored.sort(key=lambda row: row[0], reverse=True)
-    best_score = scored[0][0]
-    close = [row for row in scored if row[0] >= best_score - 0.06][:5]
-    if len(close) > 1:
-        if style == "lazy":
-            close.sort(key=lambda row: row[2].get("complexity", 0))
-        elif style == "tryhard":
-            close.sort(key=lambda row: row[2].get("complexity", 0), reverse=True)
-        else:
-            rng.shuffle(close)
-    chosen = close[0]
-    return chosen[2], chosen[1]
-
-
 def plan_drawing(prompt, style="any"):
     """Use the trained neural model to pick real public doodles for a prompt."""
     key = _normalize_prompt(prompt)
@@ -501,7 +477,6 @@ def plan_drawing(prompt, style="any"):
         return empty
     with MODEL_LOCK:
         exemplars = list(MODEL.get("exemplars") or [])
-        token_index = {k: list(v) for k, v in (MODEL.get("token_index") or {}).items()}
         state = MODEL.get("neural")
     if not exemplars:
         return empty
@@ -528,69 +503,53 @@ def plan_drawing(prompt, style="any"):
             }],
         }
 
-    by_id = {ex["id"]: ex for ex in exemplars}
-    ex_index = {ex["id"]: i for i, ex in enumerate(exemplars)}
     img_emb = state.get("image_embeddings") if isinstance(state, dict) and state.get("trained") else None
     query_vec = ai_neural.encode_text(state, prompt) if img_emb is not None else None
     rng = random.Random()
 
-    parts = []
-    used_ids = set()
-    used_keys = set()
-    for tok in _ordered_concepts(prompt):
-        candidate_ids = token_index.get(tok, [])
-        if not candidate_ids:
-            alt = tok[:-1] if tok.endswith("s") and len(tok) > 3 else tok + "s"
-            candidate_ids = token_index.get(alt, [])
-        candidates = [by_id[i] for i in candidate_ids if i in by_id]
-        if not candidates:
+    concepts = _ordered_concepts(prompt)
+    prompt_concepts = set(concepts)
+    if not prompt_concepts:
+        return empty
+
+    # Pick ONE real doodle that matches the whole prompt. Do not match words
+    # in order and stitch separate doodles into a scene.
+    ranked = []
+    for i, ex in enumerate(exemplars):
+        if _is_junk_exemplar(ex):
             continue
-        ex, sim = _pick_for_concept(tok, candidates, img_emb, ex_index, query_vec, style, rng)
-        if not ex or ex["id"] in used_ids or ex.get("key") in used_keys:
+        ex_concepts = set(_ordered_concepts(ex.get("key")))
+        shared = len(prompt_concepts & ex_concepts)
+        if not shared:
             continue
-        used_ids.add(ex["id"])
-        used_keys.add(ex.get("key"))
-        parts.append({
-            "id": ex["id"],
-            "paths": ex["paths"],
-            "label": tok,
-            "prompt": ex.get("prompt"),
+        extra = len(ex_concepts - prompt_concepts)
+        sim = float(img_emb[i] @ query_vec) if img_emb is not None and query_vec is not None else 0.0
+        score = sim + 0.12 * shared - 0.08 * extra
+        ranked.append((score, sim, ex))
+    if not ranked:
+        return empty
+
+    ranked.sort(key=lambda row: row[0], reverse=True)
+    best_score = ranked[0][0]
+    close = [row for row in ranked if row[0] >= best_score - 0.06][:6]
+    if len(close) > 1:
+        if style == "lazy":
+            close.sort(key=lambda row: row[2].get("complexity", 0))
+        elif style == "tryhard":
+            close.sort(key=lambda row: row[2].get("complexity", 0), reverse=True)
+        else:
+            rng.shuffle(close)
+    _, sim, chosen = close[0]
+    return {
+        "mode": "neural",
+        "source": "trained_public",
+        "score": round(float(sim), 4),
+        "parts": [{
+            "id": chosen["id"],
+            "paths": chosen["paths"],
+            "label": concepts[0],
+            "prompt": chosen.get("prompt"),
             "source": "trained_public",
             "score": round(float(sim), 4),
-        })
-        if len(parts) >= 2:
-            break
-
-    if not parts and img_emb is not None and query_vec is not None:
-        threshold = float(state.get("threshold") or 0.2)
-        prompt_concepts = set(_ordered_concepts(prompt))
-        ranked = []
-        for i, ex in enumerate(exemplars):
-            if _is_junk_exemplar(ex):
-                continue
-            # Never match a whole doodle on a shared filler word alone
-            if not (prompt_concepts & set(_ordered_concepts(ex.get("key")))):
-                continue
-            ranked.append((float(img_emb[i] @ query_vec), ex))
-        ranked.sort(key=lambda row: row[0], reverse=True)
-        if ranked and ranked[0][0] >= threshold:
-            best_sim, ex = ranked[0]
-            close = [row for row in ranked if row[0] >= best_sim - 0.02][:3]
-            _, ex = random.Random().choice(close)
-            parts.append({
-                "id": ex["id"],
-                "paths": ex["paths"],
-                "label": _ordered_concepts(prompt)[0] if _ordered_concepts(prompt) else "concept",
-                "prompt": ex.get("prompt"),
-                "source": "trained_public",
-                "score": round(float(best_sim), 4),
-            })
-
-    if parts:
-        return {
-            "mode": "neural" if len(parts) == 1 else "neural_compose",
-            "source": "trained_public",
-            "score": max(float(p.get("score") or 0.0) for p in parts),
-            "parts": parts,
-        }
-    return empty
+        }],
+    }

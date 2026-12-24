@@ -36,6 +36,8 @@ STOPWORDS = {
     "riding", "rides", "ride", "reading", "reads", "eating", "eats", "drinking",
     "drinks", "playing", "plays", "sitting", "sits", "standing", "stands",
     "looking", "looks", "under", "over", "inside", "onto",
+    "among", "between", "beside", "behind", "above", "below", "near",
+    "next", "into", "through", "across", "around", "towards", "toward",
 }
 
 PALETTE = np.array(
