@@ -1074,24 +1074,6 @@ def _anchor_from_paths(paths):
     }
 
 
-WEARABLE_WORDS = {
-    "hat", "hats", "party", "birthday", "crown", "sunglasses", "glasses", "nerd",
-    "jetpack", "scarf", "bowtie", "bow", "tie", "cape", "helmet", "mask",
-}
-
-
-def _missing_accessory_words(prompt, shown_prompts):
-    """Wearable words in the prompt that none of the chosen training doodles shows.
-
-    Only attached items (hat, crown, sunglasses...) are added on top of a
-    real drawing; other words need a real training doodle or are left out.
-    """
-    query_words = set(re.findall(r"[a-z0-9']+", (prompt or "").lower()))
-    shown = set(re.findall(r"[a-z0-9']+", (shown_prompts or "").lower()))
-    extra = [word for word in query_words if word in WEARABLE_WORDS and word not in shown]
-    return " ".join(sorted(extra))
-
-
 def _fit_paths_to_box(paths, box, style, rng):
     pts = []
     for path in paths or []:
@@ -1136,9 +1118,78 @@ def _fit_paths_to_box(paths, box, style, rng):
     return out
 
 
+WEARABLE_PLACEMENT = {
+    "partyhat": "head", "hat": "head", "hats": "head", "crown": "head", "helmet": "head",
+    "sunglasses": "face", "glasses": "face", "nerd": "face", "mask": "face",
+    "bowtie": "neck", "bow": "neck", "tie": "neck", "scarf": "neck", "necklace": "neck",
+    "cape": "back", "backpack": "back", "jetpack": "back",
+    "earring": "side", "ring": "side", "bracelet": "side", "watch": "side",
+}
+
+
+def _paths_bbox(paths):
+    pts = [pt for path in paths or [] for pt in (path.get("points") or []) if len(pt) >= 2]
+    if not pts:
+        return None
+    xs = [float(p[0]) for p in pts]
+    ys = [float(p[1]) for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _wearable_box(placement, main, label):
+    """Pixel box for a wearable part attached to the main object's drawn bbox."""
+    bx0, by0, bx1, by1 = main
+    bw = max(1.0, bx1 - bx0)
+    bh = max(1.0, by1 - by0)
+    cx = (bx0 + bx1) / 2
+    if placement == "head":
+        w, h = bw * 0.5, bh * 0.5
+        y1 = by0 + bh * 0.16
+        y0 = y1 - h
+        x0, x1 = cx - w / 2, cx + w / 2
+    elif placement == "face":
+        w, h = bw * 0.62, bh * 0.34
+        cy = by0 + bh * 0.42
+        x0, x1, y0, y1 = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2
+    elif placement == "neck":
+        w, h = bw * 0.4, bh * 0.24
+        cy = by0 + bh * 0.68
+        x0, x1, y0, y1 = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2
+    elif placement == "back":
+        w, h = bw * 0.85, bh * 0.68
+        cy = by0 + bh * 0.45
+        x0, x1, y0, y1 = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2
+    elif placement == "side":
+        w, h = bw * 0.24, bh * 0.24
+        cy = by0 + bh * 0.55
+        x0, x1, y0, y1 = bx0 - w * 0.35, bx0 + w * 0.65, cy - h / 2, cy + h / 2
+    else:
+        w, h = bw * 0.5, bh * 0.5
+        x0, x1, y0, y1 = cx - w / 2, cx + w / 2, by0, by0 + h
+    # Keep the accessory inside the canvas and above the main object.
+    pad = 3.0
+    if x0 < pad:
+        x1 += pad - x0
+        x0 = pad
+    if x1 > W - pad:
+        x0 -= x1 - (W - pad)
+        x1 = W - pad
+    if y0 < pad:
+        y1 += pad - y0
+        y0 = pad
+    if y1 > H - pad:
+        y0 -= y1 - (H - pad)
+        y1 = H - pad
+    return (max(pad, x0) / W, min(W - pad, x1) / W, max(pad, y0) / H, min(H - pad, y1) / H)
+
+
 def _compose_parts(parts, prompt, style, rng):
-    """Put two real player doodles together into one scene."""
-    count = len(parts)
+    """Put real player doodle parts together; wearables go on the first object."""
+    body = [part for part in parts if not part.get("wearable")]
+    wearables = [part for part in parts if part.get("wearable")]
+    if not body:
+        body, wearables = parts, []
+    count = len(body)
     text = " " + re.sub(r"[^a-z0-9 ]+", " ", (prompt or "").lower()) + " "
     stacked = any(f" {w} " in text for w in ("on", "onto", "riding", "rides", "ride", "carrying", "inside", "under", "over", "above"))
     boxes = []
@@ -1153,12 +1204,23 @@ def _compose_parts(parts, prompt, style, rng):
         for i in range(count):
             x0 = margin + i * (width + gap)
             boxes.append((x0, 0.12, x0 + width, 0.88))
-    order = list(zip(parts, boxes))
-    if stacked:
-        order.reverse()
     out = []
-    for part, box in order:
-        out.extend(_fit_paths_to_box(part.get("paths") or [], box, style, rng))
+    main_bbox = None
+    for index, (part, box) in enumerate(zip(body, boxes)):
+        fitted = _fit_paths_to_box(part.get("paths") or [], box, style, rng)
+        out.extend(fitted)
+        if index == 0:
+            main_bbox = _paths_bbox(fitted)
+    if main_bbox:
+        for part in wearables:
+            label = str(part.get("label") or "")
+            placement = WEARABLE_PLACEMENT.get(label, "head")
+            box = _wearable_box(placement, main_bbox, label)
+            out.extend(_fit_paths_to_box(part.get("paths") or [], box, style, rng))
+    elif wearables:
+        for part in wearables:
+            box = (0.3, 0.7, 0.2, 0.7)
+            out.extend(_fit_paths_to_box(part.get("paths") or [], box, style, rng))
     if style == "tryhard":
         for x, y in ((42, 44), (196, 60)):
             _sparkle(out, x, y, 4, 3, rng)
@@ -1171,20 +1233,16 @@ def draw_prompt(prompt, exemplar=None, style="any", rng=None, plan=None):
     plan = plan or {}
     parts = plan.get("parts") or []
     if parts:
-        mode = plan.get("mode")
-        shown_prompts = " ".join(str(part.get("prompt") or "") for part in parts)
-        extra = ""
-        if mode != "exact" and style != "lazy":
-            extra = _missing_accessory_words(prompt, shown_prompts)
         drawn = []
-        for index, part in enumerate(parts):
+        for part in parts:
             if not part.get("paths"):
                 continue
             paths = humanize_paths(part["paths"], rng, style)
-            if index == 0 and extra:
-                anchor = _anchor_from_paths(paths)
-                paths = _add_accessories(paths, anchor, extra, rng, style)
-            drawn.append({"paths": paths})
+            drawn.append({
+                "paths": paths,
+                "label": part.get("label"),
+                "wearable": bool(part.get("wearable")),
+            })
         if len(drawn) == 1:
             return drawn[0]["paths"]
         if len(drawn) >= 2:

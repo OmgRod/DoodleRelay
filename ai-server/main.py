@@ -22,6 +22,7 @@ from prompt_bank import normalize_prompt, random_suggestion
 from guess_features import feature_for_image
 import ai_doodle_engine
 import ai_trainer
+import ai_vision
 
 RETRAIN_INTERVAL_SECONDS = max(60, int(os.getenv("RETRAIN_INTERVAL_SECONDS", "604800")))
 TRAIN_LOCK = threading.Lock()
@@ -49,6 +50,8 @@ async def _weekly_retrain_loop():
 
 @asynccontextmanager
 async def lifespan(_app):
+    # Load the small vision model in the background while training runs.
+    ai_vision.warm()
     # Wait for Postgres and train from public + admin-training doodles before the server is healthy.
     retries = int(os.getenv("STARTUP_TRAIN_RETRIES", "30"))
     delay = float(os.getenv("STARTUP_TRAIN_DELAY", "2"))
@@ -540,6 +543,7 @@ def health():
         "cached_entries": len(CACHE_MANIFEST),
         "indexed_tokens": len(TOKEN_INDEX),
         "model": ai_trainer.stats(),
+        "vision": ai_vision.status(),
     }
 
 
@@ -594,8 +598,7 @@ def guess(req: GuessRequest):
 
 @app.get("/cache/random-doodle")
 def cache_random_doodle(style: str = "any", exclude: str | None = None):
-    prompt = ai_trainer.generate_prompt(exclude=exclude)
-    plan = ai_trainer.plan_drawing(prompt, style=style)
+    prompt, plan = ai_trainer.generate_drawable_prompt(exclude=exclude, style=style)
     paths = ai_doodle_engine.draw_prompt(prompt, style=style, plan=plan)
     return {
         "prompt": prompt,
