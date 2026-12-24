@@ -55,6 +55,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_UMAMI_WEBSITE_ID: ${VITE_UMAMI_WEBSITE_ID:-}
+    image: doodlerelay-app:local
     environment:
       DATABASE_URL: postgresql://doodlerelay:${POSTGRES_PASSWORD:-doodlerelay_password}@postgres:5432/doodlerelay?schema=public
       JWT_SECRET: ${JWT_SECRET:-change-this-in-production}
@@ -63,6 +64,8 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-}
       AI_BASE_URL: http://ai-server:7865
       UMAMI_URL: http://umami:3000
+      PRISMA_STUDIO_USER: ${PRISMA_STUDIO_USER:-admin}
+      PRISMA_STUDIO_PASSWORD: ${PRISMA_STUDIO_PASSWORD:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
@@ -85,6 +88,19 @@ services:
         condition: service_healthy
       umami-db-init:
         condition: service_completed_successfully
+    restart: unless-stopped
+
+  prisma-studio:
+    image: doodlerelay-app:local
+    command: ["npx", "prisma", "studio", "--config", "prisma.config.mjs", "--port", "5555", "--no-browser"]
+    environment:
+      DATABASE_URL: postgresql://doodlerelay:${POSTGRES_PASSWORD:-doodlerelay_password}@postgres:5432/doodlerelay
+    network_mode: "service:app"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      app:
+        condition: service_started
     restart: unless-stopped
 
   ai-server:

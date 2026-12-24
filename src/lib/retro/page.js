@@ -2,6 +2,8 @@ import { RETRO_CLIENT } from "./client.js";
 import { SUGGESTIONS, SUBJECTS, ACTIONS, TWISTS } from "../relay/prompts.js";
 import { renderRetroSite } from "./site.js";
 
+const UMAMI_WEBSITE_ID = import.meta.env.VITE_UMAMI_WEBSITE_ID || "";
+
 function readQuery(search, key) {
   const query = String(search || "").replace(/^\?/, "");
   for (const part of query.split("&")) {
@@ -30,6 +32,7 @@ function renderGamePage({ origin, room, quick }) {
     origin: origin || "",
     room: room || "",
     quick: !!quick,
+    umami: UMAMI_WEBSITE_ID,
     promptBank: { suggestions: SUGGESTIONS, subjects: SUBJECTS, actions: ACTIONS, twists: TWISTS },
   });
 

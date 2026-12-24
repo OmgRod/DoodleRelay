@@ -2,6 +2,55 @@
 // Plain ES5 source text; concatenated into one script by client.js.
 
 export const CORE = `
+  // ES5 helpers for old browsers (for example the Nintendo 3DS NetFront browser).
+  if (!Array.prototype.indexOf) {
+    Array.prototype.indexOf = function (search, from) {
+      var i = from ? parseInt(from, 10) || 0 : 0;
+      if (i < 0) i = Math.max(0, this.length + i);
+      for (; i < this.length; i++) {
+        if (this[i] === search) return i;
+      }
+      return -1;
+    };
+  }
+  if (!Array.prototype.forEach) {
+    Array.prototype.forEach = function (fn, scope) {
+      for (var i = 0; i < this.length; i++) fn.call(scope, this[i], i, this);
+    };
+  }
+  if (!Array.isArray) {
+    Array.isArray = function (value) {
+      return Object.prototype.toString.call(value) === "[object Array]";
+    };
+  }
+  if (!Object.keys) {
+    Object.keys = function (obj) {
+      var keys = [];
+      for (var k in obj) { if (Object.prototype.hasOwnProperty.call(obj, k)) keys.push(k); }
+      return keys;
+    };
+  }
+  if (!String.prototype.trim) {
+    String.prototype.trim = function () {
+      return String(this).replace(/^\\s+|\\s+$/g, "");
+    };
+  }
+  if (!Function.prototype.bind) {
+    Function.prototype.bind = function (scope) {
+      var fn = this;
+      var args = Array.prototype.slice.call(arguments, 1);
+      return function () { return fn.apply(scope, args.concat(Array.prototype.slice.call(arguments))); };
+    };
+  }
+  if (!Date.now) { Date.now = function () { return new Date().getTime(); }; }
+  if (!Math.trunc) {
+    Math.trunc = function (value) {
+      var n = Number(value);
+      if (!n || n !== n) return n === n ? n : 0;
+      return n < 0 ? Math.ceil(n) : Math.floor(n);
+    };
+  }
+
   var PALETTE = ["#2C2249", "#FF488A", "#FF923E", "#FFCE48", "#2ED598", "#4298ED", "#A35BE0", "#FAFAFF"];
   var SIZES = [0.007, 0.015, 0.028];
   var MODES = [["normal", "Normal"], ["score", "Score"], ["animation", "Animation"], ["saboteur", "Saboteur"], ["spotbot", "Spot Bot"]];
@@ -191,5 +240,67 @@ export const CORE = `
       out.push(st);
     }
     return out;
+  }
+
+  var RETRO_ANALYTICS_TRACKED = false;
+
+  function readAnalyticsConsent() {
+    var parts = String(document.cookie || "").split(";");
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i];
+      var a = 0;
+      while (a < part.length && part.charCodeAt(a) <= 32) a++;
+      part = part.substring(a);
+      if (part.indexOf("dr_analytics_consent=") === 0) {
+        var value = part.substring("dr_analytics_consent=".length);
+        return value === "granted" || value === "denied" ? value : "";
+      }
+    }
+    return "";
+  }
+
+  function normalizeRetroAnalyticsPath(path) {
+    path = String(path || "/").split("?")[0].split("#")[0];
+    if (path.charAt(0) !== "/") path = "/" + path;
+    while (path.length > 1 && path.charAt(path.length - 1) === "/") path = path.substring(0, path.length - 1);
+    var parts = path.split("/");
+    if (parts.length >= 4 && parts[1] === "retro" && parts[2] === "doodle") return "/retro/doodle/:id";
+    if (parts.length >= 4 && parts[1] === "retro" && parts[2] === "u") return "/retro/u/:id";
+    if (parts.length >= 4 && parts[1] === "retro" && parts[2] === "room") return "/retro/room/:code";
+    if (parts.length >= 3 && parts[1] === "doodle") return "/doodle/:id";
+    if (parts.length >= 3 && parts[1] === "u") return "/u/:id";
+    if (parts.length >= 3 && parts[1] === "room") return "/room/:code";
+    return path || "/";
+  }
+
+  function trackRetroPageview() {
+    if (RETRO_ANALYTICS_TRACKED || !CFG.umami || readAnalyticsConsent() !== "granted") return;
+    RETRO_ANALYTICS_TRACKED = true;
+    var path = normalizeRetroAnalyticsPath(window.location.pathname);
+    var origin = window.location.protocol + "//" + window.location.host;
+    var referrer = document.referrer || "";
+    if (referrer && referrer.indexOf(origin) === 0) {
+      referrer = origin + normalizeRetroAnalyticsPath(referrer.substring(origin.length));
+    }
+    var payload = {
+      type: "event",
+      payload: {
+        website: CFG.umami,
+        screen: window.screen ? (window.screen.width + "x" + window.screen.height) : "",
+        language: navigator.language || navigator.userLanguage || "",
+        title: document.title,
+        hostname: window.location.hostname,
+        url: origin + path,
+        referrer: referrer
+      }
+    };
+    try {
+      var req = new XMLHttpRequest();
+      req.open("POST", "/admin/stats/api/send", true);
+      try { req.setRequestHeader("Content-Type", "application/json"); } catch (e1) {}
+      try { req.setRequestHeader("x-umami-website-id", CFG.umami); } catch (e2) {}
+      try { req.setRequestHeader("x-umami-hostname", window.location.hostname); } catch (e3) {}
+      req.send(JSON.stringify(payload));
+    } catch (e4) { /* analytics must never break the page */ }
   }
 `;

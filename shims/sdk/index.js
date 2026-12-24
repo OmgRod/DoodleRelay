@@ -333,7 +333,10 @@ function makeBrowserAuth() {
     },
     hasToken() { return !!getStoredToken(); },
     setToken(token) { setStoredToken(token); },
-    async logout() { clearStoredToken(); },
+    async logout() {
+      await authRequest("POST", "logout", {}).catch(() => {});
+      clearStoredToken();
+    },
     async register(data) { return authRequest("POST", "register", data); },
     async verifyOtp(data) { return authRequest("POST", "verify-otp", data); },
     async resendOtp(email) { return authRequest("POST", "resend-otp", { email }); },

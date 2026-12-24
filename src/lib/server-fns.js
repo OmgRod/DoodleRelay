@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth-middleware";
 import { PERMISSION_IDS, can, isAdmin, isOwner } from "@/lib/permissions";
 import { getPrisma } from "@/lib/prisma.server";
 import { hasProfanity } from "@/lib/profanity";
+import { approveQrLogin } from "@/lib/qr-login.server";
 
 const AR = 4 / 3;
 const ARCHIVE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -909,4 +910,15 @@ export const adminAiPreview = createServerFn({ method: "POST" })
     } catch {
       return { ok: false, message: "AI server is not reachable." };
     }
+  });
+/** Approves a pending retro QR sign-in while signed in on the main site. */
+export const approveQrLoginRequest = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ token: z.string().regex(/^[a-f0-9]{48}$/) }))
+  .handler(async ({ data, context }) => {
+    const result = approveQrLogin(data.token, context.user.id);
+    if (!result.ok) {
+      throw Object.assign(new Error(result.error || "This sign-in request expired."), { status: 400 });
+    }
+    return { ok: true, email: context.user.email || "" };
   });

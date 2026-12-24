@@ -64,6 +64,7 @@ export const MAIN = `
   }, 4000);
 
   draw();
+  trackRetroPageview();
 
   xhrJson("GET", "/api/base44/auth/me", null, function (status, data) {
     if (status === 200 && data && data.user) {

@@ -2,6 +2,7 @@
 export const SITE_MAIN = `
   function bootPage() {
     updateWho();
+    initRetroAnalytics();
     if (PAGE === "home") initHome();
     else if (PAGE === "explore") renderExplore();
     else if (PAGE === "doodle") initDoodlePage(PARAMS.id || "");

@@ -21,24 +21,64 @@ export const AUTH = `
       + '<button id="loginBtn" class="btn go full">Sign in</button>'
       + '<p class="small"><a href="/retro/forgot-password">Forgot password?</a> \\u00b7 <a href="/retro/register">Create an account</a></p>'
       + '</div>'
-      + '<div id="providersBox"></div>'
+      + '<div id="qrBox" class="card"><div class="label">Sign in with a phone</div><div id="qrContent"><p class="small muted">Loading QR code...</p></div></div>'
       + '<div id="mfaBox"></div>';
     bindId("loginBtn", "click", function () { submitLogin(); });
     bindId("loginPassword", "keypress", function (ev) {
       if ((ev.keyCode || ev.which) === 13) { if (ev.preventDefault) ev.preventDefault(); submitLogin(); }
     });
-    authGet("providers", function (status, data) {
-      if (!el("providersBox") || status !== 200 || !data) return;
-      var html = "";
-      var names = ["google", "github", "discord"];
-      for (var i = 0; i < names.length; i++) {
-        if (data[names[i]]) {
-          var label = names[i].charAt(0).toUpperCase() + names[i].substring(1);
-          html += '<a class="btn alt full" href="/api/base44/auth/oauth-' + names[i] + '?returnTo=' + encodeURIComponent(safeReturnTo()) + '">Sign in with ' + label + '</a>';
-        }
+    startQrLogin();
+  }
+
+  var QR_LOGIN = { id: "", polls: 0 };
+
+  function startQrLogin() {
+    QR_LOGIN.id = "";
+    QR_LOGIN.polls = 0;
+    var content = el("qrContent");
+    if (!content) return;
+    content.innerHTML = '<p class="small muted">Loading QR code...</p>';
+    authPost("qr-login/start", {}, function (status, data) {
+      if (!el("qrContent")) return;
+      if (status !== 200 || !data || !data.id) {
+        content.innerHTML = '<p class="small muted">QR sign-in is not available now. Use email and password.</p>';
+        return;
       }
-      if (html) el("providersBox").innerHTML = '<div class="card"><div class="label">Or use a connected service</div>' + html + '</div>';
+      QR_LOGIN.id = data.id;
+      QR_LOGIN.polls = 0;
+      content.innerHTML = '<p class="small">Scan this with your phone camera, then approve the sign-in. Sign in on the phone first if you need to.</p>'
+        + '<img id="qrImage" src="' + esc(data.image) + '" width="220" height="220" alt="Login QR code" style="display:block;margin:0 auto 6px auto;border:1px solid #2C2249" />'
+        + '<div id="qrStatus" class="small muted">Waiting for approval...</div>';
+      pollQrLogin();
     });
+  }
+
+  function pollQrLogin() {
+    if (!QR_LOGIN.id) return;
+    if (!el("qrStatus")) { QR_LOGIN.id = ""; return; }
+    var pollId = QR_LOGIN.id;
+    authGet("qr-login/" + encodeURIComponent(pollId), function (status, data) {
+      if (!el("qrStatus") || QR_LOGIN.id !== pollId) return;
+      if (status === 200 && data && data.status === "approved" && data.access_token) {
+        QR_LOGIN.id = "";
+        setMsg("");
+        finishSignIn();
+        return;
+      }
+      if (status === 200 && data && data.status === "pending") {
+        QR_LOGIN.polls += 1;
+        if (QR_LOGIN.polls > 100) { showQrExpired(); return; }
+        window.setTimeout(pollQrLogin, 2000);
+        return;
+      }
+      showQrExpired();
+    });
+  }
+
+  function showQrExpired() {
+    QR_LOGIN.id = "";
+    var box = el("qrStatus");
+    if (box) box.innerHTML = 'QR code expired. <a href="/retro/login">Reload to get a new code</a>.';
   }
 
   function submitLogin() {

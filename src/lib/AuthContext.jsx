@@ -53,9 +53,9 @@ export function AuthProvider({ children }) {
       isLoadingAuth: isPending,
       authError: data?.error ?? (error ? { type: "unknown", message: error.message ?? "Failed to load session" } : null),
       refresh: () => queryClient.fetchQuery({ ...authQuery, staleTime: 0 }),
-      logout: () => {
+      logout: async () => {
         queryClient.setQueryData(authQuery.queryKey, { user: null, error: null });
-        base44.auth.logout(window.location.origin);
+        await base44.auth.logout(window.location.origin).catch(() => {});
       },
       // Full-page sign-in: /login with the current page as the way back. A hard
       // navigation on purpose - on an app served behind the platform login the

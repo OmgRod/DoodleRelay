@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, GitBranch, Globe } from "lucide-react";
+import { ANALYTICS_CONSENT_COOKIE } from "@/lib/analytics";
 
 const textLink = "text-sm text-ink/55 transition hover:text-ink";
 const externalLink = "group inline-flex items-center gap-1.5 text-sm text-ink/55 transition hover:text-ink";
@@ -101,6 +102,18 @@ export default function Footer() {
               <Link to="/privacy" className={textLink}>
                 Privacy Policy
               </Link>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={textLink}
+                onClick={() => {
+                  document.cookie = `${ANALYTICS_CONSENT_COOKIE}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+                  window.location.reload();
+                }}
+              >
+                Cookie settings
+              </button>
             </li>
           </ul>
         </div>

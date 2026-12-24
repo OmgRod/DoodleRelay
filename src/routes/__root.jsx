@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/lib/AuthContext";
 import { applyTheme } from "@/lib/progression";
 import LegalUpdateModal from "@/components/legal/LegalUpdateModal";
+import AnalyticsConsent from "@/components/AnalyticsConsent";
 import appCss from "@/index.scss?url";
 
 export const Route = createRootRoute({
@@ -23,15 +24,6 @@ export const Route = createRootRoute({
       { title: "Doodle Relay" },
       { name: "description", content: "A multiplayer drawing telephone party game." },
     ],
-    scripts: import.meta.env.VITE_UMAMI_WEBSITE_ID
-      ? [
-          {
-            defer: true,
-            src: "/admin/stats/script.js",
-            "data-website-id": import.meta.env.VITE_UMAMI_WEBSITE_ID,
-          },
-        ]
-      : [],
     links: [
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
@@ -79,6 +71,7 @@ function RootComponent() {
       <Outlet />
       {showFooter && <Footer />}
       <LegalUpdateModal />
+      <AnalyticsConsent />
       <Toaster />
     </AuthProvider>
   );

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Brain, Bug, Flag, Lock, Palette, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, Brain, Bug, Database, Flag, Lock, Palette, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { can } from "@/lib/permissions";
 
@@ -55,6 +55,36 @@ function AdminPortalPage() {
         </div>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <a
+            href="/admin/stats"
+            className="group rounded-2xl border border-ink/10 bg-white p-6 transition hover:border-ink/30"
+          >
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-grape/15 text-grape">
+              <BarChart3 className="h-5 w-5" />
+            </span>
+            <h2 className="mt-4 font-display text-lg font-semibold text-ink group-hover:underline">
+              Analytics &amp; Stats
+            </h2>
+            <p className="mt-1 text-sm text-ink/55">
+              Open the Umami dashboard. Main-site admins only; Umami asks for its own admin login too.
+            </p>
+          </a>
+
+          <a
+            href="/admin/db"
+            className="group rounded-2xl border border-ink/10 bg-white p-6 transition hover:border-ink/30"
+          >
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-berry/10 text-berry">
+              <Database className="h-5 w-5" />
+            </span>
+            <h2 className="mt-4 font-display text-lg font-semibold text-ink group-hover:underline">
+              Database (Prisma Studio)
+            </h2>
+            <p className="mt-1 text-sm text-ink/55">
+              Browse and edit database rows. Extra protected: admin session plus the separate database login.
+            </p>
+          </a>
+
           <Link
             to="/admin/users"
             className="group rounded-2xl border border-ink/10 bg-white p-6 transition hover:border-ink/30"

@@ -1,7 +1,7 @@
 // Exact UTC timestamp of the last change to each policy.
 // Update the matching timestamp whenever the text in PolicyContent.jsx changes.
 export const TERMS_VERSION = "2026-12-23T22:05:23.000Z";
-export const PRIVACY_VERSION = "2026-12-23T22:05:23.000Z";
+export const PRIVACY_VERSION = "2026-12-24T17:30:29.000Z";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",

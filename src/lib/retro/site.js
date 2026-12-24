@@ -3,6 +3,8 @@
 // (Nintendo 3DS, old mobile browsers) need no bundler or modern syntax.
 
 import { SITE_CLIENT } from "./site-client.js";
+
+const UMAMI_WEBSITE_ID = import.meta.env.VITE_UMAMI_WEBSITE_ID || "";
 import {
   AFFILIATE_MAX,
   AFFILIATE_REWARD,
@@ -53,7 +55,7 @@ select.field{font-size:12px}
 .msg.ok{background:#E8FBF3;border-color:#2ED598}
 .board{display:block;margin:0 auto;background:#FFFFFF;border:1px solid #2C2249;max-width:100%}
 .row{overflow:hidden;margin-bottom:3px}
-.item{float:left;width:48%;margin:0 1% 8px 0;background:#FFFFFF;border:1px solid #D6D0E8;padding:5px;box-sizing:border-box;vertical-align:top}
+.item{display:inline-block;float:none;width:48%;margin:0 1% 8px 0;background:#FFFFFF;border:1px solid #D6D0E8;padding:5px;box-sizing:border-box;vertical-align:top}
 .item.wide{width:98%}
 .item .title{font-size:11px;font-weight:bold;word-wrap:break-word}
 .item .by{font-size:10px;opacity:0.6;word-wrap:break-word}
@@ -72,8 +74,11 @@ select.field{font-size:12px}
 .foot a{color:#2C2249;margin:0 4px}
 .stat{float:left;width:48%;margin:0 2% 6px 0;background:#F4F2FA;padding:6px;box-sizing:border-box}
 .stat b{display:block;font-size:16px}
-.doodle-canvas{display:block;width:100%;height:auto;background:#FFFFFF;border:1px solid #2C2249}
+.doodle-canvas{display:block;width:100%;height:auto;max-width:100%;box-sizing:border-box;background:#FFFFFF;border:1px solid #2C2249}
 .star{color:#FFCE48}
+#consentBanner{display:none;position:fixed;left:0;right:0;bottom:0;background:#2C2249;color:#FAFAFF;padding:8px;font-size:11px;line-height:1.45;z-index:99}
+#consentBanner a{color:#FFCE48}
+#consentBanner .mini{margin-top:4px}
 `;
 
 function escHtml(value) {
@@ -126,6 +131,10 @@ ${navHtml(active)}
   <div class="clear"></div>
 </div>
 </div>
+<div id="consentBanner">
+  <span>We use privacy-friendly Umami analytics to count visits and active players. <a href="/retro/privacy">Privacy Policy</a></span>
+  <div><button id="consentAllow" class="mini go">Allow analytics</button><button id="consentDeny" class="mini">Decline</button></div>
+</div>
 <script>window.__RETRO_SITE__ = ${json};</script>
 <script>${SITE_CLIENT}</script>
 </body>
@@ -163,6 +172,7 @@ const LEGAL_PRIVACY = `
 <p>For accounts and progression we store your XP, level, Points balance, crowns, owned and equipped shop items (themes, brushes, avatar frames, titles, emoji packs and prompt packs), and a breakdown of match rewards so rewards are granted once per match. We also store your game settings and in-room actions such as votes, reactions, prompts and guesses so the game can run.</p>
 <p>When you accept our Terms of Service and Privacy Policy, we store which version of each policy you accepted. This lets us show the right notice when a policy changes and keep a record of your agreement.</p>
 <p>For the affiliate program we store your personal invite code, a record of which accounts signed up through your link, and the reward status for each referral. To reduce alt accounts and abuse, we also store a salted one-way hash of the IP address used when an account registers. We do not store that IP address in plain text for this check, and we do not share it with other players.</p>
+<p>With your consent, we also collect general usage analytics with our self-hosted Umami instance. This can include the page path (with player and doodle IDs replaced by placeholders such as /u/:id and /doodle/:id), referrer, time of visit, browser and operating system type, device type, screen size, language, and approximate country from your IP address. We use it to count visits, monthly active users and popular pages. We do not use it for advertising, and we do not build personal profiles from it.</p>
 <h2>2. How We Use Information</h2>
 <p>We use your information solely to operate Doodle Relay, authenticate your sessions, and display your profile, doodles, level and game stats according to your privacy settings. We send notifications when someone follows you, becomes friends with you, invites you to a room, or likes your doodle.</p>
 <p>Your XP, level, Points, crowns and equipped cosmetics are used to run the progression and Points Shop features. Score mode points are added to your account Points. When you claim match rewards, we record the claim to prevent duplicate rewards.</p>
@@ -175,8 +185,11 @@ const LEGAL_PRIVACY = `
 <p>You can also turn off like notifications. When this is off, your likes are private: liking a doodle does not send a notification to its creator. Your list of liked doodles is always visible only to you.</p>
 <p>You can unlink OAuth providers, delete single doodles or all your doodles, or delete your account and its data at any time from your Account Settings page. Deleting your account also removes your referrals, unlocks, match reward records and affiliate records linked to that account, except where we must keep limited records to prevent abuse or meet legal obligations.</p>
 <h2>5. Cookies &amp; Local Storage</h2>
-<p>We use a session cookie to keep you signed in on the retro client, and local storage for preferences such as your saved guest name and guest reward preview. Guest reward previews stay on your device and are not sent to us until you sign in and claim a match.</p>
-<h2>6. Contact</h2>
+<p>We use a session cookie to keep you signed in on the retro client, local storage for preferences such as your saved guest name and guest reward preview, and a first-party consent cookie (dr_analytics_consent) to remember whether you allowed analytics. Guest reward previews stay on your device and are not sent to us until you sign in and claim a match.</p>
+<h2>6. Usage Analytics &amp; Consent</h2>
+<p>We load Umami analytics only after you choose &quot;Allow analytics&quot; in the consent banner. If you decline, no analytics script runs in your browser. We store your choice in the dr_analytics_consent cookie so we remember it on future visits. Our lawful basis for analytics is your consent. You can change or withdraw your choice at any time with &quot;Cookie settings&quot; in the footer of the main site or by clearing site data in your browser.</p>
+<p>Umami is self-hosted on our own server. We keep aggregate reports such as monthly active users, page views and referrers. We do not sell this data or share it for advertising. Retro pages use the same consent choice and send the same generalized page path.</p>
+<h2>7. Contact</h2>
 <p>For privacy questions or requests about your data, use the account tools above or contact the Doodle Relay operator through the support details on the site where you play.</p>
 `;
 
@@ -251,6 +264,7 @@ export function renderRetroSite({ path, search, origin }) {
     path: pathname,
     search: query,
     origin: origin || "",
+    umami: UMAMI_WEBSITE_ID,
   };
   if (page === "shop") boot.shop = shopCatalog();
 

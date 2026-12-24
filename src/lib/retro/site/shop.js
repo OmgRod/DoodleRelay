@@ -74,10 +74,10 @@ export const SHOP = `
         html += '<div class="clear"></div></div>';
       }
       if (item.category === "emoji" && item.emojis) {
-        html += '<div style="font-size:18px;margin:4px 0">' + esc(item.emojis.join(" ")) + '</div>';
+        html += '<div style="font-size:18px;margin:4px 0">' + esc(item.emojis.join ? item.emojis.join(" ") : item.emojis) + '</div>';
       }
       if (item.category === "theme" && item.preview) {
-        html += '<div class="small muted">Preview: ' + esc(item.preview.join(" / ")) + '</div>';
+        html += '<div class="small muted">Preview: ' + esc(item.preview.join ? item.preview.join(" / ") : item.preview) + '</div>';
       }
       if (owned && !equipped && item.category !== "promptPack") {
         html += '<button class="mini go" data-equip="' + esc(item.id) + '" data-ecat="' + item.category + '">Equip</button>';
@@ -109,7 +109,7 @@ export const SHOP = `
     for (var t = 0; t < tabs.length; t++) {
       (function (node) {
         var cat = node.getAttribute("data-cat");
-        if (cat === null) return;
+        if (!cat) return;
         bind(node, "click", function (ev) {
           if (ev && ev.preventDefault) ev.preventDefault();
           SHOP.cat = cat;
@@ -121,7 +121,7 @@ export const SHOP = `
     for (var b = 0; b < buttons.length; b++) {
       (function (node) {
         var buyId = node.getAttribute("data-buy");
-        if (buyId !== null) {
+        if (buyId) {
           bind(node, "click", function () {
             if (node.disabled) return;
             setMsg("Buying...");
@@ -137,7 +137,7 @@ export const SHOP = `
           return;
         }
         var equipId = node.getAttribute("data-equip");
-        if (equipId !== null) {
+        if (equipId) {
           bind(node, "click", function () {
             var cat2 = node.getAttribute("data-ecat");
             authPost("shop-equip", { category: cat2, itemId: equipId }, function (status, data) {

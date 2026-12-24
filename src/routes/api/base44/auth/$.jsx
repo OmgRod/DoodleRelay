@@ -36,6 +36,7 @@ import { startOAuthSignIn, readOAuthToken, clearAuthJsCookies, secureCookieHeade
 import { tokenFromRequest, buildSessionCookie, clearSessionCookie } from "@/lib/session-cookie";
 import { isOfficialRoom } from "../../../../../shims/sdk/actors.js";
 import { isOwnerEmail } from "@/lib/admin.server";
+import { createQrLogin, getQrLogin, getQrLoginImage, claimQrLogin } from "@/lib/qr-login.server";
 import {
   ALL_ITEMS,
   AFFILIATE_MAX,
@@ -120,7 +121,7 @@ async function createSession(user, request) {
 
 // Helper: JSON response
 function json(data, status = 200) {
-  return Response.json(data, { status });
+  return Response.json(data, { status, headers: { "cache-control": "no-store" } });
 }
 
 function errorResponse(message, status = 400) {
@@ -141,7 +142,12 @@ function getPublicOrigin(request) {
     ?.split(",")[0]
     ?.trim();
 
-  const proto = forwardedProto || url.protocol.replace(":", "");
+  let cfScheme = "";
+  try {
+    const visitor = JSON.parse(request.headers.get("cf-visitor") || "{}");
+    if (visitor && typeof visitor.scheme === "string") cfScheme = visitor.scheme;
+  } catch { /* ignore */ }
+  const proto = cfScheme || forwardedProto || url.protocol.replace(":", "");
   const host = forwardedHost || url.host;
   return `${proto}://${host}`;
 }
@@ -432,6 +438,33 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             github: oauthConfigured("github"),
             discord: oauthConfigured("discord"),
           });
+        }
+
+        // ── QR sign-in (retro site) ──
+        if (path.startsWith("qr-login/") && path.endsWith(".png")) {
+          const id = path.slice("qr-login/".length, -".png".length);
+          const png = getQrLoginImage(id);
+          if (!png) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+          return new Response(png, {
+            headers: { "content-type": "image/png", "cache-control": "no-store" },
+          });
+        }
+
+        if (path.startsWith("qr-login/")) {
+          const id = path.slice("qr-login/".length);
+          const item = getQrLogin(id);
+          if (!item) return json({ status: "expired" });
+          if (item.status !== "approved") return json({ status: "pending" });
+          const userId = claimQrLogin(id);
+          if (!userId) return json({ status: "expired" });
+          const db = await getPrisma();
+          const qrUser = await db.User.findUnique({ where: { id: userId } });
+          if (!qrUser || qrUser.role === "banned") {
+            return json({ status: "expired", error: "This account cannot sign in." });
+          }
+          // The phone session already passed any MFA, so issue the retro session directly.
+          const token = await createSession(qrUser, request);
+          return json({ status: "approved", access_token: token, user: { id: qrUser.id, email: qrUser.email } });
         }
 
         if (path === "mfa-challenge") {
@@ -1211,6 +1244,17 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           return json({ ...(await createLoginResult(db, user, request)), affiliateReward });
         }
 
+        // ── Start QR sign-in (retro site) ──
+        if (path === "qr-login/start") {
+          try {
+            const result = await createQrLogin(getPublicOrigin(request));
+            return json(result);
+          } catch (err) {
+            console.error("[qr-login] start failed:", err.message);
+            return errorResponse("Could not create a QR code.", 500);
+          }
+        }
+
         // ── Login ──
         if (path === "login") {
           const { email, password } = body;
@@ -1228,7 +1272,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
 
         // ── Logout ──
         if (path === "logout") {
-          const token = bearerToken(request);
+          const token = tokenFromRequest(request);
           if (token) {
             await db.Session.deleteMany({ where: { token } }).catch(() => {});
           }

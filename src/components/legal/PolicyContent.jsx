@@ -131,6 +131,14 @@ export function PrivacyPolicyContent() {
           also store a salted one-way hash of the IP address used when an account registers. We do not store
           that IP address in plain text for this check, and we do not share it with other players.
         </p>
+        <p>
+          With your consent, we also collect general usage analytics with our self-hosted Umami instance.
+          This can include the page path (with player and doodle IDs replaced by placeholders such as
+          /u/:id and /doodle/:id), referrer, time of visit, browser and operating system type, device type,
+          screen size, language, and approximate country from your IP address. We use it to count visits,
+          monthly active users and popular pages. We do not use it for advertising, and we do not build
+          personal profiles from it.
+        </p>
       </section>
 
       <section className="space-y-2">
@@ -195,15 +203,32 @@ export function PrivacyPolicyContent() {
       <section className="space-y-2">
         <h2 className="font-semibold text-ink">5. Cookies &amp; Local Storage</h2>
         <p>
-          We use a session token in your browser storage to keep you signed in, and local storage for
-          preferences such as your chosen theme, sound setting, saved guest name and guest reward preview.
-          Guest reward previews stay on your device and are not sent to us until you sign in and claim a
-          match.
+          We use a session token in your browser storage to keep you signed in, local storage for
+          preferences such as your chosen theme, sound setting, saved guest name and guest reward preview,
+          and a first-party consent cookie (dr_analytics_consent) to remember whether you allowed
+          analytics. Guest reward previews stay on your device and are not sent to us until you sign in
+          and claim a match.
         </p>
       </section>
 
       <section className="space-y-2">
-        <h2 className="font-semibold text-ink">6. Contact</h2>
+        <h2 className="font-semibold text-ink">6. Usage Analytics &amp; Consent</h2>
+        <p>
+          We load Umami analytics only after you choose &quot;Allow analytics&quot; in the consent banner.
+          If you decline, no analytics script runs in your browser. We store your choice in the
+          dr_analytics_consent cookie so we remember it on future visits. Our lawful basis for analytics
+          is your consent. You can change or withdraw your choice at any time with &quot;Cookie
+          settings&quot; in the footer or by clearing site data in your browser.
+        </p>
+        <p>
+          Umami is self-hosted on our own server. We keep aggregate reports such as monthly active users,
+          page views and referrers. We do not sell this data or share it for advertising. Retro pages
+          (/retro) use the same consent choice and send the same generalized page path.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="font-semibold text-ink">7. Contact</h2>
         <p>
           For privacy questions or requests about your data, use the account tools above or contact the
           Doodle Relay operator through the support details on the site where you play.

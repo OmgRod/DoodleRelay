@@ -1,6 +1,11 @@
 // Session token helpers: the main app sends the token as a Bearer header,
 // the retro ES5 site keeps it in an HttpOnly cookie so signed-in pages and
 // XHR calls work on old browsers without localStorage or custom headers.
+//
+// Do not add SameSite here: several old browsers (including the 3DS browser)
+// reject cookies with a SameSite attribute, and modern browsers already treat
+// a cookie without SameSite as Lax. Keep Expires next to Max-Age too, because
+// old browsers ignore Max-Age.
 
 export const SESSION_COOKIE = "dr_session";
 export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -43,10 +48,11 @@ function isSecureRequest(request) {
 
 export function buildSessionCookie(token, request) {
   const secure = isSecureRequest(request) ? "; Secure" : "";
-  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax${secure}`;
+  const expires = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toUTCString();
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_TTL_SECONDS}; Expires=${expires}; HttpOnly${secure}`;
 }
 
 export function clearSessionCookie(request) {
   const secure = isSecureRequest(request) ? "; Secure" : "";
-  return `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure}`;
+  return `${SESSION_COOKIE}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly${secure}`;
 }
