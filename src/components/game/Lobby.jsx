@@ -36,7 +36,7 @@ const MODIFIERS = [
 function scoreFriend(friend, rawQuery) {
   const name = (friend.full_name || "").toLowerCase();
   const q = rawQuery.trim().toLowerCase();
-  let score = 0;
+  let score;
   if (!q) {
     score = 1;
   } else if (name === q) {

@@ -1117,7 +1117,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           const rawName = email.split("@")[0];
           const ipHash = requestIpHash(request);
           const existing = await db.User.findUnique({ where: { email }, include: { emails: true } });
-          let user = existing;
+          let user;
           if (existing) {
             const verified = (existing.emails || []).some((e) => e.verified);
             if (verified) return errorResponse("Email already registered", 409);

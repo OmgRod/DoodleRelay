@@ -9,14 +9,24 @@ const { dependencies = {} } = require("./package.json");
 
 // Runtime dependencies prebundled for browser + server so a package first imported
 // mid-session can't make the server render load a second React.
+const SERVER_ONLY = [
+  "@prisma/orm-postgres",
+  "@prisma/orm-framework",
+  "@prisma/orm-family-sql",
+  "@prisma/orm-target-postgres",
+  "@prisma/orm-toolchain",
+  "pg",
+  "temporal-polyfill",
+  "dotenv",
+];
 const NOT_PREBUNDLED = new Set([
   "react",
   "react-dom",
-  "@prisma/client",
   "@tanstack/react-start",
   "@tanstack/react-router",
   "@tanstack/react-router-ssr-query",
   "tailwindcss-animate",
+  ...SERVER_ONLY,
 ]);
 const PREBUNDLE = Object.keys(dependencies).filter((name) => !NOT_PREBUNDLED.has(name));
 
@@ -37,7 +47,7 @@ const BROWSER_PREBUNDLE = [
 export default defineConfig({
   optimizeDeps: {
     include: [...PREBUNDLE, ...BROWSER_PREBUNDLE],
-    exclude: ["@prisma/client"],
+    exclude: SERVER_ONLY,
   },
   resolve: {
     alias: {
@@ -49,7 +59,7 @@ export default defineConfig({
     ssr: {
       optimizeDeps: {
         include: PREBUNDLE,
-        exclude: ["@prisma/client"],
+        exclude: SERVER_ONLY,
       },
       build: {
         sourcemap: true,

@@ -1,6 +1,6 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@use "sass:map";
+@use "tailwindcss";
+@config "../tailwind.config.js";
 
 // ── Tokens ───────────────────────────────────────────────────────────────────
 $accents: (
@@ -194,10 +194,10 @@ $accents: (
   [class*="bg-paper"] { background-color: hsl(255 24% 9% / 0.85) !important; }
 
   @each $name, $cfg in $accents {
-    $dark-bg: map-get($cfg, dark-bg);
-    $dark-fg: map-get($cfg, dark-fg);
-    $dark-text: map-get($cfg, dark-text);
-    $dark-alpha: map-get($cfg, dark-alpha);
+    $dark-bg: map.get($cfg, dark-bg);
+    $dark-fg: map.get($cfg, dark-fg);
+    $dark-text: map.get($cfg, dark-text);
+    $dark-alpha: map.get($cfg, dark-alpha);
 
     @if $dark-alpha != null {
       [class*="bg-#{$name}/"] { background-color: #{$dark-alpha} !important; }

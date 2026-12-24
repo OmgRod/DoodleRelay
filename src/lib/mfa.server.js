@@ -237,7 +237,7 @@ async function deliverEmail({ to, subject, text, html, kind }) {
   } catch (err) {
     const detail = `${err?.code ? `${err.code}: ` : ""}${err?.message || "send failed"}`;
     console.error(`[email] FAILED ${kind} to ${to} via ${via}: ${detail}`);
-    throw new Error(`Could not send the email (${detail.slice(0, 200)}).`);
+    throw new Error(`Could not send the email (${detail.slice(0, 200)}).`, { cause: err });
   }
 }
 

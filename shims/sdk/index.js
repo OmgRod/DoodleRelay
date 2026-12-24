@@ -7,10 +7,6 @@
 
 import { createServerActors, createBrowserActors } from "./actors.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ||
-  "postgresql://doodlerelay:doodlerelay_password@postgres:5432/doodlerelay?schema=public";
-
 function isOwnerEmail(email) {
   const raw = (typeof process !== "undefined" && process.env && (process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL)) || "";
   const target = String(email || "").trim().toLowerCase();
@@ -26,10 +22,7 @@ let prismaPromise;
 async function getPrisma() {
   if (typeof window !== "undefined") return null;
   if (!prismaPromise) {
-    const { PrismaClient } = await import("@prisma/client");
-    prismaPromise = new PrismaClient({
-      datasources: { db: { url: DATABASE_URL } },
-    });
+    prismaPromise = import("../../src/lib/prisma.server.js").then(({ getPrisma: getSharedPrisma }) => getSharedPrisma());
   }
   return prismaPromise;
 }

@@ -15,7 +15,7 @@ FROM deps AS builder
 ARG VITE_UMAMI_WEBSITE_ID=
 ENV VITE_UMAMI_WEBSITE_ID=$VITE_UMAMI_WEBSITE_ID
 COPY . .
-RUN npx prisma generate
+RUN npx prisma contract emit --config prisma.config.mjs
 RUN npm run build
 
 FROM base AS runner
@@ -26,8 +26,12 @@ ENV PORT=3000
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/src/prisma ./src/prisma
+COPY --from=builder /app/migrations ./migrations
+COPY --from=builder /app/prisma.config.mjs ./prisma.config.mjs
 COPY --from=builder /app/shims ./shims
+COPY --from=builder /app/docker ./docker
 COPY --from=builder /app/dist ./dist
 
 EXPOSE 3000
-CMD ["sh", "-c", "npx prisma db push --accept-data-loss && exec node dist/server/server.js"]
+CMD ["sh", "/app/docker/prisma-start.sh"]

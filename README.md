@@ -24,7 +24,7 @@ The project is a full web app with accounts, progression, a Points Shop, an affi
 - **Web app:** TanStack Start + TanStack Router, React 19, plain JavaScript/JSX, Vite, Tailwind CSS, SCSS, shadcn/ui, lucide icons, framer-motion.
 - **Server:** Node 24 running the TanStack Start handler plus `src/server.js`, which serves the built client, exposes HTTP endpoints and hosts the WebSocket room actors.
 - **Realtime game logic:** `shims/sdk/actors.js` (room actors, room registry, turns, bots, scoring, reveal, results) and `src/lib/relay/` (client hooks, prompts, tones, sound effects, export helpers).
-- **Database:** PostgreSQL 16 with Prisma (`prisma/schema.prisma`, migrations in `prisma/migrations/`).
+- **Database:** PostgreSQL 16 with Prisma 8 (`prisma/schema.prisma`, migrations in `migrations/`, generated contract in `src/prisma/`).
 - **Auth:** local JWT sessions stored in the database, with optional OAuth providers and MFA. Admin access comes from the `role` field or `ADMIN_EMAILS`.
 - **AI server:** a small FastAPI service in `ai-server/` (port 7865) that draws prompt sketches, guesses strokes, and serves the pre-generated doodle cache used by bots and Solo Endless. It accepts an optional `style=lazy|tryhard` for bot personalities.
 
@@ -44,7 +44,9 @@ src/
   server.js               Self-hosted HTTP + WebSocket server
 shims/sdk/                Local Base44-compatible SDK shim and room actors
 ai-server/                FastAPI drawing/guessing service + doodle cache
-prisma/                   Schema and migrations
+prisma/                   Prisma schema
+migrations/               Prisma 8 migrations and snapshots
+src/prisma/               Generated Prisma 8 contract
 docker/ nginx.conf        Nginx reverse proxy and TLS helper
 ```
 
@@ -65,7 +67,7 @@ Services started:
 - `ai-server` - drawing/guessing API on `http://localhost:7865`
 - `nginx` - reverse proxy on `http://localhost:3080` and `https://localhost:3443`
 
-The app container runs `prisma db push` at startup, so the database schema stays in sync with `prisma/schema.prisma`. Uploaded/generated data lives in the Docker volumes. To apply the committed migrations manually instead, run `npx prisma migrate deploy` against your database.
+The app container signs an existing database (if needed) and runs the Prisma 8 migrations at startup, so the database schema stays in sync with the contract. Uploaded/generated data lives in the Docker volumes. To apply the committed migrations manually instead, run `npm run db:migrate` against your database.
 
 ## Environment variables
 
@@ -99,7 +101,7 @@ npm run build
 node dist/server/server.js
 ```
 
-The Node server expects PostgreSQL and the AI server to be reachable. If you change `prisma/schema.prisma`, regenerate the client with `npx prisma generate` and apply the schema (`npx prisma db push` for local dev or create a migration).
+The Node server expects PostgreSQL and the AI server to be reachable. If you change `prisma/schema.prisma`, run `npm run db:emit` to regenerate `src/prisma/contract.json`, then `npx prisma migration plan --name <change> --config prisma.config.mjs` and `npm run db:migrate` to apply the change.
 
 ## Routes
 
@@ -146,7 +148,7 @@ The cache lives in `ai-server/doodle_cache/` and is built/packed by the scripts 
 
 ```bash
 npm run lint
-npx prisma validate
+npm run db:emit
 npm run build
 ```
 

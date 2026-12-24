@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Github, Globe } from "lucide-react";
+import { ArrowUpRight, GitBranch, Globe } from "lucide-react";
 
 const textLink = "text-sm text-ink/55 transition hover:text-ink";
 const externalLink = "group inline-flex items-center gap-1.5 text-sm text-ink/55 transition hover:text-ink";
@@ -27,7 +27,7 @@ export default function Footer() {
               aria-label="Doodle Relay on GitHub"
               className={iconButton}
             >
-              <Github className="h-4 w-4" />
+              <GitBranch className="h-4 w-4" />
             </a>
             <a
               href="https://omgrod.me"

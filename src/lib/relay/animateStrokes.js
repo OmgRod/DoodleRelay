@@ -25,7 +25,6 @@ export function sliceStrokesByPoints(strokes = [], pointLimit = 0) {
       remaining -= count;
     } else if (remaining > 0) {
       out.push({ ...s, p: pts.slice(0, remaining * 2) });
-      remaining = 0;
       break;
     } else {
       break;

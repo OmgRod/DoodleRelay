@@ -304,7 +304,7 @@ export const deleteDoodle = createServerFn({ method: "POST" })
     const me = context.user;
     const service = context.getBase44().asServiceRole;
 
-    let doodle = null;
+    let doodle;
     try {
       doodle = await service.entities.Doodle.get(data.doodleId);
     } catch (err) {
