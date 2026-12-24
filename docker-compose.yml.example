@@ -56,6 +56,10 @@ services:
       - HOST=0.0.0.0
       - PORT=7865
       - HF_HOME=/root/.cache/huggingface
+      - DATABASE_URL=postgresql://doodlerelay:GGFANX6h91Flb7iZGh4zlDAf6@postgres:5432/doodlerelay
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "7865:7865"
     volumes:

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Github, Globe, Pencil } from "lucide-react";
+import { ArrowUpRight, Github, Globe } from "lucide-react";
 
 const textLink = "text-sm text-ink/55 transition hover:text-ink";
 const externalLink = "group inline-flex items-center gap-1.5 text-sm text-ink/55 transition hover:text-ink";
@@ -13,9 +13,7 @@ export default function Footer() {
       <div className="mx-auto grid max-w-6xl gap-8 px-6 py-10 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr]">
         <div className="max-w-sm">
           <Link to="/" className="inline-flex items-center gap-2.5 font-display text-lg font-bold text-ink">
-            <span className="grid h-8 w-8 place-items-center rounded-xl bg-ink text-paper shadow-sm">
-              <Pencil className="h-4 w-4" />
-            </span>
+            <img src="/favicon.png" alt="Doodle Relay" className="h-8 w-8 rounded-lg object-cover" />
             Doodle Relay
           </Link>
           <p className="mt-3 text-sm leading-relaxed text-ink/55">
