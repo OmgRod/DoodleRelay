@@ -15,11 +15,18 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "theme-color", content: "#FF488A" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
+      { name: "apple-mobile-web-app-title", content: "Doodle Relay" },
       { title: "Doodle Relay" },
       { name: "description", content: "A multiplayer drawing telephone party game." },
     ],
-    // No icon link: the platform adds the app's logo when serving.
     links: [
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "icon", href: "/favicon.png" },
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
@@ -75,12 +82,14 @@ function RootDocument({ children }) {
       const saved = window.localStorage.getItem("doodlerelay_theme") || "light";
       applyTheme(saved);
     } catch { /* ignore */ }
+    if (import.meta.env.PROD && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => { /* ignore */ });
+    }
   }, []);
   return (
     <html lang="en">
       <head>
         <HeadContent />
-        <link rel="icon" href="/favicon.png" />
       </head>
       {/* data-react-root: the builder's preview bridge looks for #root and falls back to this. */}
       <body data-react-root="true">

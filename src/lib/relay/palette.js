@@ -69,7 +69,7 @@ export function paintStrokes(ctx, strokes, w, h, ar) {
   }
 }
 
-/** Resolve the colour for a stroke: a custom hex overrides the palette index. */
+/** Resolve the colour for a stroke: a saved hex colour overrides the palette index. */
 export function strokeColor(stroke) {
   if (stroke && typeof stroke.hex === "string" && stroke.hex) return stroke.hex;
   return PALETTE[stroke == null ? 0 : stroke.c] || PALETTE[0];

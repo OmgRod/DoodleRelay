@@ -29,6 +29,7 @@ const MIME_TYPES = {
   ".js": "application/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -176,7 +177,9 @@ function tryServeStatic(req, res) {
     const filePath = path.join(dir, safePath);
     if (filePath.startsWith(dir) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
       const ext = path.extname(filePath).toLowerCase();
-      res.writeHead(200, { "content-type": MIME_TYPES[ext] || "application/octet-stream" });
+      const headers = { "content-type": MIME_TYPES[ext] || "application/octet-stream" };
+      if (safePath === "/sw.js") headers["cache-control"] = "no-cache";
+      res.writeHead(200, headers);
       if (req.method === "HEAD") {
         res.end();
         return true;

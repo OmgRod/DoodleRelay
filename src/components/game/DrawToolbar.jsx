@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Undo2, Trash2, Palette } from "lucide-react";
-import { PALETTE, COLOR_NAMES, SIZES, strokeColor } from "@/lib/relay/palette";
+import { PALETTE, COLOR_NAMES, SIZES } from "@/lib/relay/palette";
 
 export default function DrawToolbar({
   color,
@@ -12,26 +12,88 @@ export default function DrawToolbar({
   canUndo,
   palette = PALETTE,
   colorNames = COLOR_NAMES,
-  useHex = false,
+  palettes = [],
+  paletteKey = "default",
+  onPaletteChange,
   noUndo = false,
 }) {
-  const [customOpen, setCustomOpen] = useState(false);
-  const [customColor, setCustomColor] = useState("#000000");
-
-  const activeColor = typeof color === "string" ? color : palette[color] || palette[0];
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const activePalette = palettes.find((item) => item.key === paletteKey);
+  const canSwitchPalette = palettes.length > 1 && typeof onPaletteChange === "function";
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-ink/10 bg-white p-2">
-      <div className="flex items-center gap-1 sm:gap-1.5">
+    <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-ink/10 bg-white p-2">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
+        {canSwitchPalette && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setPickerOpen((open) => !open)}
+              aria-label="Switch brush palette"
+              aria-expanded={pickerOpen}
+              title={activePalette ? `Palette: ${activePalette.name}` : "Brush palette"}
+              className="inline-flex h-6 items-center gap-1 rounded-full border border-ink/15 bg-white px-2 text-[0.6rem] font-semibold text-ink/65 transition hover:border-ink/40 hover:text-ink sm:h-7"
+            >
+              <Palette className="h-3 w-3" />
+              <span className="hidden max-w-24 truncate sm:inline">{activePalette?.name || "Palette"}</span>
+            </button>
+            {pickerOpen && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Close palette list"
+                  className="fixed inset-0 z-30 cursor-default"
+                  onClick={() => setPickerOpen(false)}
+                />
+                <div className="absolute bottom-full left-0 z-40 mb-2 w-64 max-w-[85vw] rounded-2xl border border-ink/10 bg-white p-2 shadow-[0_18px_40px_-18px_rgba(44,34,73,0.45)]">
+                  <p className="px-1 pb-1.5 text-[0.55rem] font-bold uppercase tracking-[0.16em] text-ink/40">
+                    Brush palettes
+                  </p>
+                  <div className="max-h-60 space-y-1 overflow-y-auto">
+                    {palettes.map((item) => {
+                      const active = item.key === paletteKey;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => {
+                            onPaletteChange(item.key);
+                            setPickerOpen(false);
+                          }}
+                          className={`flex w-full items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition ${
+                            active
+                              ? "border-ink/40 bg-ink/5"
+                              : "border-transparent hover:border-ink/15 hover:bg-ink/[0.03]"
+                          }`}
+                        >
+                          <span className="flex shrink-0 items-center gap-0.5">
+                            {item.colors.slice(0, 8).map((hex, i) => (
+                              <span
+                                key={`${item.key}-${i}`}
+                                className="h-3 w-3 rounded-full border border-ink/10"
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink/75">
+                            {item.name}
+                          </span>
+                          {active && <span className="text-[0.55rem] font-bold uppercase text-ink/45">On</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
         {palette.map((hex, i) => (
           <button
             key={`${hex}-${i}`}
             type="button"
             aria-label={colorNames[i] || `Colour ${i + 1}`}
-            onClick={() => {
-              setCustomOpen(false);
-              onColor(useHex ? hex : i);
-            }}
+            onClick={() => onColor(hex)}
             className={`h-6 w-6 rounded-full border transition sm:h-7 sm:w-7 ${
               (typeof color === "string" ? color.toLowerCase() === hex.toLowerCase() : color === i)
                 ? "scale-110 border-ink/60 ring-2 ring-ink/15"
@@ -40,41 +102,6 @@ export default function DrawToolbar({
             style={{ backgroundColor: hex }}
           />
         ))}
-        <button
-          type="button"
-          aria-label="Custom colour"
-          onClick={() => setCustomOpen(true)}
-          className={`h-6 w-6 rounded-full border transition sm:h-7 sm:w-7 ${
-            typeof color === "string"
-              ? "scale-110 border-ink/60 ring-2 ring-ink/15"
-              : "border-ink/15 hover:scale-105"
-          }`}
-          style={{ backgroundColor: activeColor }}
-          title="Pick any colour"
-        >
-          <Palette className="h-3 w-3" />
-        </button>
-        {customOpen && (
-          <div className="flex items-center gap-2">
-            <label className="text-[0.6rem] font-semibold text-ink/60 uppercase tracking-wider">Custom</label>
-            <input
-              type="color"
-              value={customColor}
-              onChange={(e) => setCustomColor(e.target.value)}
-              className="h-6 w-8 rounded-full border-0 bg-transparent cursor-pointer"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setCustomOpen(false);
-                onColor(customColor);
-              }}
-              className="rounded-full px-2 py-1 text-[0.6rem] font-semibold text-ink bg-ink/5 hover:bg-ink/10"
-            >
-              Use
-            </button>
-          </div>
-        )}
       </div>
 
       <div className="flex items-center gap-1">

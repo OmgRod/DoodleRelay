@@ -1,5 +1,5 @@
 // src/components/game/PromptPhase.jsx
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { motion } from "framer-motion";
 import PromptArt from "./PromptArt";
@@ -7,6 +7,8 @@ import StageBar from "./StageBar";
 import WaitingPanel from "./WaitingPanel";
 import { promptBankForPack } from "@/lib/relay/prompts";
 import { hasProfanity } from "@/lib/profanity";
+import { useAuth } from "@/lib/AuthContext";
+import { PROMPT_PACKS, isItemOwned, normalizeEquipped } from "@/lib/progression";
 
 export default function PromptPhase({ state, assignment, send }) {
   const [text, setText] = useState("");
@@ -15,7 +17,19 @@ export default function PromptPhase({ state, assignment, send }) {
   const done = !!assignment?.done || submitted;
   const settings = state?.settings || {};
   const custom = Array.isArray(settings.customPrompts) ? settings.customPrompts : [];
-  const bank = custom.length ? custom : promptBankForPack(settings.promptPack || "default");
+  const { user } = useAuth();
+  const equippedPack = normalizeEquipped(user).promptPack;
+  const ownedPacks = Object.entries(PROMPT_PACKS).filter(([, pack]) =>
+    isItemOwned(pack, user?.xp || 0, user?.ownedIds || [])
+  );
+  const [packKey, setPackKey] = useState(equippedPack);
+  const pickedPack = useRef(false);
+  const activePackKey = ownedPacks.some(([key]) => key === packKey) ? packKey : "default";
+  const bank = custom.length ? custom : promptBankForPack(activePackKey);
+
+  useEffect(() => {
+    if (!pickedPack.current) setPackKey(equippedPack);
+  }, [equippedPack]);
   const nextSuggestion = () => {
     for (let i = 0; i < 20; i++) {
       const pick = bank[Math.floor(Math.random() * bank.length)];
@@ -87,6 +101,36 @@ export default function PromptPhase({ state, assignment, send }) {
                 className="mt-3 w-full rounded-2xl border border-ink/15 bg-white px-4 py-3.5 font-display text-lg text-ink outline-none focus:border-ink/40"
               />
               {error && <p className="mt-2 text-xs font-medium text-berry">{error}</p>}
+              {!custom.length && ownedPacks.length > 1 && (
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <span className="text-[0.6rem] font-bold uppercase tracking-[0.14em] text-ink/40">
+                    Prompt pack
+                  </span>
+                  {ownedPacks.map(([key, pack]) => {
+                    const active = activePackKey === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          pickedPack.current = true;
+                          setPackKey(key);
+                        }}
+                        className={`rounded-full px-2.5 py-1 text-[0.65rem] font-semibold transition ${
+                          active ? "bg-ink text-paper" : "bg-ink/5 text-ink/60 hover:bg-ink/10"
+                        }`}
+                      >
+                        {pack.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {custom.length > 0 && (
+                <p className="mt-2 text-[0.65rem] text-ink/45">
+                  The host&apos;s custom prompt list is active.
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import { brushFor, normalizeEquipped } from "@/lib/progression";
+import { BRUSHES, brushFor, isItemOwned, normalizeEquipped } from "@/lib/progression";
 import DoodleCanvas from "./DoodleCanvas";
 import DrawToolbar from "./DrawToolbar";
 import GameStage from "./GameStage";
@@ -12,17 +12,26 @@ import WaitingPanel from "./WaitingPanel";
 
 export default function DrawPhase({ state, assignment, send, code }) {
   const [strokes, setStrokes] = useState(() => assignment?.draft || []);
-  const [color, setColor] = useState(0);
+  const { user } = useAuth();
+  const equippedBrush = normalizeEquipped(user).brush;
+  const ownedPalettes = Object.entries(BRUSHES)
+    .filter(([, item]) => isItemOwned(item, user?.xp || 0, user?.ownedIds || []))
+    .map(([key, item]) => ({ key, name: item.name, colors: item.colors }));
+  const [paletteKey, setPaletteKey] = useState(equippedBrush);
+  const userPickedPalette = useRef(false);
+  const activePaletteKey = ownedPalettes.some((item) => item.key === paletteKey) ? paletteKey : "default";
+  const brush = brushFor(activePaletteKey);
+  const [color, setColor] = useState(() => brush.colors[0]);
   const [size, setSize] = useState(1);
   const [ar, setAr] = useState(4 / 3);
   const [submitted, setSubmitted] = useState(false);
   const strokesRef = useRef(strokes);
   const arRef = useRef(ar);
-  const { user } = useAuth();
   const settings = state?.settings || {};
-  const brushKey = normalizeEquipped(user).brush;
-  const brush = brushFor(brushKey);
-  const useHex = brushKey !== "default";
+  const pickPalette = (key) => {
+    userPickedPalette.current = true;
+    setPaletteKey(key);
+  };
   const modifiers = {
     invisibleInk: !!settings.invisibleInk,
     oneLine: !!settings.oneLine,
@@ -36,8 +45,12 @@ export default function DrawPhase({ state, assignment, send, code }) {
   const done = !!assignment?.done || submitted;
 
   useEffect(() => {
-    if (useHex && typeof color !== "string") setColor(brush.colors[0]);
-  }, [useHex, brush, color]);
+    if (!userPickedPalette.current) setPaletteKey(equippedBrush);
+  }, [equippedBrush]);
+
+  useEffect(() => {
+    setColor(brush.colors[0]);
+  }, [brush]);
 
   useEffect(() => {
     if (done) return undefined;
@@ -93,7 +106,9 @@ export default function DrawPhase({ state, assignment, send, code }) {
         onClear={() => setStrokes([])}
         canUndo={strokes.length > 0}
         palette={brush.colors}
-        useHex={useHex}
+        palettes={ownedPalettes}
+        paletteKey={activePaletteKey}
+        onPaletteChange={pickPalette}
         noUndo={modifiers.noUndo}
       />
     </>

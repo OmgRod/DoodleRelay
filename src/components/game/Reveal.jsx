@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import confetti from "canvas-confetti";
 import { ArrowRight, Check, Copy, Crown, Download, PartyPopper, Send } from "lucide-react";
 import { motion } from "framer-motion";
@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import RevealStep from "./RevealStep";
 import { toneFor } from "@/lib/relay/tones";
 import { useAuth } from "@/lib/AuthContext";
-import { emojiPackFor, normalizeEquipped } from "@/lib/progression";
+import { EMOJI_PACKS, emojiPackFor, isItemOwned, normalizeEquipped } from "@/lib/progression";
 import { sfx } from "@/lib/relay/sfx";
 import { copyChainImage, downloadChain } from "@/lib/relay/exportDoodle";
 
@@ -57,7 +57,17 @@ export default function Reveal({ state, send }) {
   const [spotVote, setSpotVote] = useState(null);
 
   const equipped = normalizeEquipped(user);
-  const emojiPack = emojiPackFor(equipped.emoji);
+  const ownedEmojiPacks = Object.entries(EMOJI_PACKS).filter(([, pack]) =>
+    isItemOwned(pack, user?.xp || 0, user?.ownedIds || [])
+  );
+  const [emojiPackKey, setEmojiPackKey] = useState(equipped.emoji);
+  const pickedEmojiPack = useRef(false);
+  const activeEmojiKey = ownedEmojiPacks.some(([key]) => key === emojiPackKey) ? emojiPackKey : "default";
+  const emojiPack = emojiPackFor(activeEmojiKey);
+
+  useEffect(() => {
+    if (!pickedEmojiPack.current) setEmojiPackKey(equipped.emoji);
+  }, [equipped.emoji]);
 
   useEffect(() => {
     if (index < 0) return;
@@ -207,6 +217,26 @@ export default function Reveal({ state, send }) {
               {emoji}
             </button>
           ))}
+          {ownedEmojiPacks.length > 1 && (
+            <label className="ml-1 inline-flex items-center gap-1">
+              <span className="text-[0.6rem] font-bold uppercase tracking-[0.14em] text-ink/40">Pack</span>
+              <select
+                aria-label="Emoji pack"
+                value={activeEmojiKey}
+                onChange={(event) => {
+                  pickedEmojiPack.current = true;
+                  setEmojiPackKey(event.target.value);
+                }}
+                className="rounded-full border border-ink/15 bg-white px-2 py-1 text-[0.65rem] font-semibold text-ink/70 outline-none focus:border-ink/40"
+              >
+                {ownedEmojiPacks.map(([key, pack]) => (
+                  <option key={key} value={key}>
+                    {pack.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         {spotMode && (
           <p className="text-[0.7rem] font-semibold text-berry">
