@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { PERMISSION_IDS, can, isAdmin, isOwner } from "@/lib/permissions";
 import { getPrisma } from "@/lib/prisma.server";
+import { hasProfanity } from "@/lib/profanity";
 
 const AR = 4 / 3;
 const ARCHIVE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -365,10 +366,10 @@ export const listMyDoodles = createServerFn({ method: "GET" })
 
     const [doodles, total] = await Promise.all([
       service.entities.Doodle.filter(
-        { created_by_id: context.user.id },
+        { created_by_id: context.user.id, NOT: { visibility: "ai_only" } },
         { orderBy: "-created_date", limit: pageSize, skip },
       ),
-      service.entities.Doodle.count({ created_by_id: context.user.id }),
+      service.entities.Doodle.count({ created_by_id: context.user.id, NOT: { visibility: "ai_only" } }),
     ]);
 
     const items = Array.isArray(doodles) ? doodles : doodles?.items || [];
@@ -423,6 +424,7 @@ export const listMyLikedDoodles = createServerFn({ method: "GET" })
     for (const like of likes) {
       const d = byId.get(like.doodleId);
       if (!d || d.hidden) continue;
+      if (d.visibility === "ai_only") continue;
       if (d.visibility === "private" && d.created_by_id !== me.id && !admin) continue;
       items.push({
         id: d.id,
@@ -737,4 +739,173 @@ export const setUserPermission = createServerFn({ method: "POST" })
 
     await service.entities.User.update(data.userId, { permissions });
     return { ok: true, permissions };
+  });
+
+// ── Admin AI training doodles (visibility "ai_only": hidden from the site, used by the AI server) ──
+
+const ADMIN_TRAINING_STROKE = z.object({
+  c: z.coerce.number().int().min(0).max(6),
+  s: z.coerce.number().int().min(0).max(2),
+  p: z.array(z.number().finite()).min(4).max(1200),
+});
+
+/** Saves an admin-drawn doodle as AI training data only. Never shown to normal players. */
+export const saveTrainingDoodle = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      prompt: z.string().trim().min(1).max(80),
+      strokes: z.array(ADMIN_TRAINING_STROKE).min(1).max(120),
+      ar: z.number().min(0.5).max(2).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false, message: "Admins only." };
+    if (hasProfanity(data.prompt)) {
+      return { ok: false, message: "Please keep the prompt clean - remove offensive words." };
+    }
+    const db = await getPrisma();
+    const doodle = await db.Doodle.create({
+      data: {
+        prompt: data.prompt,
+        strokes: data.strokes,
+        ar: data.ar || AR,
+        room_code: "ADMIN_AI",
+        player_name: context.user.full_name || "Admin",
+        turn: 0,
+        hidden: false,
+        visibility: "ai_only",
+        created_by_id: context.user.id,
+      },
+    });
+    return {
+      ok: true,
+      item: {
+        id: doodle.id,
+        prompt: doodle.prompt,
+        strokes: data.strokes,
+        ar: doodle.ar || AR,
+        player_name: doodle.player_name,
+        created_date: doodle.created_date,
+      },
+    };
+  });
+
+/** Lists admin AI training doodles, newest first. */
+export const listTrainingDoodles = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ limit: z.coerce.number().min(1).max(100).default(60) }))
+  .handler(async ({ data, context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false, items: [] };
+    const db = await getPrisma();
+    const rows = await db.Doodle.findMany({
+      where: { visibility: "ai_only" },
+      orderBy: { created_date: "desc" },
+      take: Math.max(1, Number(data.limit) || 60),
+    });
+    return {
+      ok: true,
+      items: rows.map((d) => ({
+        id: d.id,
+        prompt: d.prompt,
+        strokes: parseStrokes(d.strokes),
+        ar: d.ar || AR,
+        player_name: d.player_name,
+        created_date: d.created_date,
+      })),
+    };
+  });
+
+/** Deletes one admin AI training doodle. */
+export const deleteTrainingDoodle = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ doodleId: z.string().min(1).max(100) }))
+  .handler(async ({ data, context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false, message: "Admins only." };
+    const db = await getPrisma();
+    const existing = await db.Doodle.findUnique({ where: { id: data.doodleId } });
+    if (!existing || existing.visibility !== "ai_only") {
+      return { ok: false, message: "Training doodle not found." };
+    }
+    await db.Doodle.delete({ where: { id: data.doodleId } });
+    return { ok: true };
+  });
+
+function aiServerUrl() {
+  return process.env.AI_BASE_URL || "http://127.0.0.1:7865";
+}
+
+/** Current AI model status, read from the AI server. */
+export const adminAiStatus = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false, message: "Admins only." };
+    try {
+      const res = await fetch(`${aiServerUrl()}/health`, {
+        signal: AbortSignal.timeout(8000),
+        cache: "no-store",
+      });
+      if (!res.ok) return { ok: false, message: `AI server answered ${res.status}.` };
+      const data = await res.json();
+      return {
+        ok: true,
+        model: data.model || {},
+        cachedEntries: Number(data.cached_entries) || 0,
+        indexedTokens: Number(data.indexed_tokens) || 0,
+      };
+    } catch {
+      return { ok: false, message: "AI server is not reachable." };
+    }
+  });
+
+/** Asks the AI server to rebuild its model from the database now (no restart needed). */
+export const adminAiRetrain = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false, message: "Admins only." };
+    try {
+      const res = await fetch(`${aiServerUrl()}/retrain`, {
+        method: "POST",
+        signal: AbortSignal.timeout(180000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, message: data.error || `AI server answered ${res.status}.` };
+      return {
+        ok: !!data.ok,
+        busy: !!data.busy,
+        message: data.error || "",
+        stats: data.stats || null,
+      };
+    } catch {
+      return { ok: false, message: "AI server is not reachable, or training took too long." };
+    }
+  });
+
+/** Draws a custom prompt with the AI server so an admin can see the result. */
+export const adminAiPreview = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ prompt: z.string().trim().min(1).max(80) }))
+  .handler(async ({ data, context }) => {
+    if (!can(context.user, "admin_panel")) return { ok: false, message: "Admins only." };
+    try {
+      const res = await fetch(`${aiServerUrl()}/draw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: data.prompt, width: 232, height: 216, style: "any" }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) return { ok: false, message: `AI server answered ${res.status}.` };
+      const drawn = await res.json();
+      const strokes = pathsToStrokes(drawn.paths, Number(drawn.width) || 232, Number(drawn.height) || 216);
+      return {
+        ok: true,
+        prompt: data.prompt,
+        strokes,
+        ar: AR,
+        source: drawn.source || "procedural",
+        mode: drawn.mode || "procedural",
+      };
+    } catch {
+      return { ok: false, message: "AI server is not reachable." };
+    }
   });

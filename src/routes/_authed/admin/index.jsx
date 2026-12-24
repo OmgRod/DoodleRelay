@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Bug, Flag, Lock, Palette, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, Brain, Bug, Flag, Lock, Palette, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { can } from "@/lib/permissions";
 
@@ -127,6 +127,36 @@ function AdminPortalPage() {
             </h2>
             <p className="mt-1 text-sm text-ink/55">
               Give yourself XP, Points, and accessories to test the shop and unlocks.
+            </p>
+          </Link>
+
+          <Link
+            to="/admin/train"
+            className="group rounded-2xl border border-ink/10 bg-white p-6 transition hover:border-ink/30"
+          >
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-ocean/10 text-ocean">
+              <Brain className="h-5 w-5" />
+            </span>
+            <h2 className="mt-4 font-display text-lg font-semibold text-ink group-hover:underline">
+              AI Training Doodles
+            </h2>
+            <p className="mt-1 text-sm text-ink/55">
+              Draw private doodles for the AI to learn from, with prompts from packs or your own.
+            </p>
+          </Link>
+
+          <Link
+            to="/admin/ai"
+            className="group rounded-2xl border border-ink/10 bg-white p-6 transition hover:border-ink/30"
+          >
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-sunny/20 text-ink">
+              <Sparkles className="h-5 w-5" />
+            </span>
+            <h2 className="mt-4 font-display text-lg font-semibold text-ink group-hover:underline">
+              AI Model
+            </h2>
+            <p className="mt-1 text-sm text-ink/55">
+              Retrain the AI without a restart, check its stats, and test any prompt.
             </p>
           </Link>
         </div>

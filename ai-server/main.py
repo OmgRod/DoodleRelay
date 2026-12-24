@@ -24,20 +24,35 @@ import ai_doodle_engine
 import ai_trainer
 
 RETRAIN_INTERVAL_SECONDS = max(60, int(os.getenv("RETRAIN_INTERVAL_SECONDS", "604800")))
+TRAIN_LOCK = threading.Lock()
+
+
+def _run_train(retries=1, delay=0.0, wait=False, logger=print):
+    """Train from the database, one run at a time. Returns ok/busy/stats."""
+    if not TRAIN_LOCK.acquire(blocking=wait):
+        return {"ok": False, "busy": True, "error": "Training is already running."}
+    try:
+        ok = ai_trainer.train_from_db(retries, delay, logger)
+        result = {"ok": bool(ok), "stats": ai_trainer.stats()}
+        if not ok:
+            result["error"] = "Training failed. Check the AI server logs."
+        return result
+    finally:
+        TRAIN_LOCK.release()
 
 
 async def _weekly_retrain_loop():
     while True:
         await asyncio.sleep(RETRAIN_INTERVAL_SECONDS)
-        await asyncio.to_thread(ai_trainer.train_from_db, 1, 0.0, print)
+        await asyncio.to_thread(_run_train, 1, 0.0, True, print)
 
 
 @asynccontextmanager
 async def lifespan(_app):
-    # Wait for Postgres and train from public doodles before the server is healthy.
+    # Wait for Postgres and train from public + admin-training doodles before the server is healthy.
     retries = int(os.getenv("STARTUP_TRAIN_RETRIES", "30"))
     delay = float(os.getenv("STARTUP_TRAIN_DELAY", "2"))
-    await asyncio.to_thread(ai_trainer.train_from_db, retries, delay, print)
+    await asyncio.to_thread(_run_train, retries, delay, True, print)
     task = asyncio.create_task(_weekly_retrain_loop())
     try:
         yield
@@ -551,6 +566,12 @@ def cache_reload():
     with _GUESS_INDEX_LOCK:
         _GUESS_INDEX = None
     return {"ok": True, "entries": len(manifest), "indexed_tokens": len(TOKEN_INDEX)}
+
+
+@app.post("/retrain")
+async def retrain():
+    """Rebuild the model from current DB doodles without restarting the server."""
+    return await asyncio.to_thread(_run_train, 1, 0.0, False, print)
 
 
 @app.get("/prompt")

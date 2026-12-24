@@ -489,6 +489,8 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (!adminView) {
             where.hidden = false;
             where.visibility = "public";
+          } else {
+            where.visibility = { not: "ai_only" };
           }
           const raw = await db.Doodle.findMany({ where, orderBy: { created_date: "desc" }, take: 200 });
           let filtered = raw;
@@ -535,7 +537,10 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           if (!doodle) {
             const showcase = await db.ShowcaseDoodle.findUnique({ where: { id: doodleId } });
             if (!showcase) return errorResponse("Doodle not found", 404);
-          } else if (doodle.visibility === "private" && (!user || (user.id !== doodle.created_by_id && !isAdminAccount(user)))) {
+          } else if (
+            (doodle.visibility === "private" || doodle.visibility === "ai_only") &&
+            (!user || (user.id !== doodle.created_by_id && !isAdminAccount(user)))
+          ) {
             return errorResponse("Doodle not found", 404);
           }
           const likes = await db.DoodleLike.findMany({ where: { doodleId } });
@@ -592,6 +597,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
           for (const like of likes) {
             const d = byId.get(like.doodleId);
             if (!d || d.hidden) continue;
+            if (d.visibility === "ai_only") continue;
             if (d.visibility === "private" && d.created_by_id !== user.id && !admin) continue;
             items.push({
               id: d.id,
@@ -720,7 +726,7 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             });
           }
           const canSeeAll = isOwnProfile || isAdmin;
-          const doodleWhere = { created_by_id: target.id };
+          const doodleWhere = { created_by_id: target.id, NOT: { visibility: "ai_only" } };
           if (!canSeeAll) {
             doodleWhere.visibility = "public";
             doodleWhere.hidden = false;
@@ -1765,7 +1771,10 @@ export const Route = createFileRoute("/api/base44/auth/$")({
             doodle = showcase;
           }
           const isOwner = doodle.created_by_id && doodle.created_by_id === user.id;
-          if (doodle.hidden || (doodle.visibility === "private" && !isOwner && !isAdminAccount(user))) {
+          if (
+            doodle.hidden ||
+            ((doodle.visibility === "private" || doodle.visibility === "ai_only") && !isOwner && !isAdminAccount(user))
+          ) {
             return errorResponse("Doodle not found", 404);
           }
           const existing = await db.DoodleLike.findUnique({

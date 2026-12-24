@@ -94,7 +94,7 @@ function canSeeDoodle(doodle, user) {
   if (!doodle) return false;
   if (isAdminUser(user)) return true;
   if (doodle.created_by_id && user && doodle.created_by_id === user.id) return true;
-  if (doodle.visibility === "private") return false;
+  if (doodle.visibility === "private" || doodle.visibility === "ai_only") return false;
   if (doodle.hidden) return false;
   return true;
 }

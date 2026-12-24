@@ -137,13 +137,19 @@ def _fetch_public_doodles(limit=4000):
                 """
                 SELECT d.prompt, d.strokes, d.ar, d.created_date
                 FROM "Doodle" d
-                JOIN "User" u ON u.id = d.created_by_id
+                LEFT JOIN "User" u ON u.id = d.created_by_id
                 WHERE d.hidden = false
-                  AND d.visibility = 'public'
-                  AND u."showDoodles" = true
                   AND (
-                    u."profileVisibility" = 'public'
-                    OR (u."profileVisibility" IS NULL AND u."isProfilePublic" = true)
+                    d.visibility = 'ai_only'
+                    OR (
+                      d.visibility = 'public'
+                      AND u.id IS NOT NULL
+                      AND u."showDoodles" = true
+                      AND (
+                        u."profileVisibility" = 'public'
+                        OR (u."profileVisibility" IS NULL AND u."isProfilePublic" = true)
+                      )
+                    )
                   )
                 ORDER BY d.created_date DESC
                 LIMIT %s
@@ -301,7 +307,7 @@ def train_from_db(retries=30, delay=2.0, logger=print):
                 MODEL.clear()
                 MODEL.update(model)
             logger(
-                f"[trainer] trained on {model['public_doodles']} public doodles, "
+                f"[trainer] trained on {model['public_doodles']} public/admin-training doodles, "
                 f"{len(model['exemplars'])} exemplars at {model['trained_at']}"
             )
             return True
