@@ -15,10 +15,30 @@ services:
       timeout: 5s
       retries: 5
 
+  umami:
+    build:
+      context: .
+      dockerfile: umami.Dockerfile
+      args:
+        BASE_PATH: /admin/stats
+    image: doodlerelay-umami:local
+    environment:
+      DATABASE_URL: postgresql://doodlerelay:doodlerelay_password@postgres:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET}
+      BASE_PATH: /admin/stats
+    ports:
+      - "127.0.0.1:3002:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
   app:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        VITE_UMAMI_WEBSITE_ID: ${VITE_UMAMI_WEBSITE_ID:-}
     environment:
       DATABASE_URL: postgresql://doodlerelay:doodlerelay_password@postgres:5432/doodlerelay?schema=public
       JWT_SECRET: ${JWT_SECRET:-change-this-in-production}
@@ -93,6 +113,7 @@ services:
     entrypoint: ["/bin/sh", "/docker/nginx-start.sh"]
     depends_on:
       - app
+      - umami
     restart: unless-stopped
 
 volumes:

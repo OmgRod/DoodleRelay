@@ -23,6 +23,15 @@ export const Route = createRootRoute({
       { title: "Doodle Relay" },
       { name: "description", content: "A multiplayer drawing telephone party game." },
     ],
+    scripts: import.meta.env.VITE_UMAMI_WEBSITE_ID
+      ? [
+          {
+            defer: true,
+            src: "/admin/stats/script.js",
+            "data-website-id": import.meta.env.VITE_UMAMI_WEBSITE_ID,
+          },
+        ]
+      : [],
     links: [
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },

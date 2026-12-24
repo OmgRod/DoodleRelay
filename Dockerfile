@@ -12,6 +12,8 @@ COPY prisma ./prisma
 RUN npm ci
 
 FROM deps AS builder
+ARG VITE_UMAMI_WEBSITE_ID=
+ENV VITE_UMAMI_WEBSITE_ID=$VITE_UMAMI_WEBSITE_ID
 COPY . .
 RUN npx prisma generate
 RUN npm run build
