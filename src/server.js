@@ -13,7 +13,7 @@ import { WebSocketServer } from "ws";
 import jwt from "jsonwebtoken";
 import { createOfficialRoom, createServerActors, isOfficialRoom } from "../shims/sdk/actors.js";
 import { getPrisma } from "./lib/prisma.server.js";
-import { tokenFromRequest } from "./lib/session-cookie.js";
+import { cookieToken } from "./lib/session-cookie.js";
 import { isOwnerEmail } from "./lib/admin.server.js";
 import { JWT_SECRET } from "./lib/mfa.server.js";
 
@@ -47,7 +47,7 @@ function requestForCookieLookup(req) {
 }
 
 async function adminUserForRequest(req) {
-  const token = tokenFromRequest(requestForCookieLookup(req));
+  const token = cookieToken(requestForCookieLookup(req));
   if (!token) return null;
   try {
     jwt.verify(token, JWT_SECRET);
