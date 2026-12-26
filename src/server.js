@@ -80,6 +80,14 @@ async function allowAdminStats(req, res, reqPath) {
   if (UMAMI_PUBLIC_PATHS.has(reqPath)) return true;
   const user = await adminUserForRequest(req);
   if (!user) {
+    if (reqPath.startsWith("/admin/stats/api/") || (req.headers.accept || "").includes("application/json")) {
+      res.writeHead(401, {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+      });
+      res.end(JSON.stringify({ error: "Unauthorized" }));
+      return false;
+    }
     const returnTo = req.url || "/admin/stats";
     res.writeHead(302, {
       location: `/login?returnTo=${encodeURIComponent(returnTo)}`,
